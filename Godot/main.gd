@@ -26,7 +26,7 @@ var clock: Label
 var battery: Label
 var prompt: Label
 var fps: Label
-var opts := [100,65,0,100,0,1,0,100,0,0,34,100,1,0,0]
+var opts := [100,65,0,100,0,1,0,100,0,0,34,100,1,0,0,185,70,55]
 var caps := [0,30,60,90,120,144,165,240]
 var tick := 0.0
 var mic = preload("res://microphone.gd").new()
@@ -47,12 +47,24 @@ var tone := AudioStreamPlayer.new()
 var title_font := FontVariation.new()
 var font := FontVariation.new()
 var default_font = preload("res://Manrope.ttf")
+var stance := 0.0
+var sight = preload("res://sight.gd").new()
+var vignette := ColorRect.new()
+var veil := ColorRect.new()
+var switching := false
+var ambient := AudioStreamPlayer.new()
+var click := AudioStreamPlayer.new()
+var mix := 0.0
+var snow := CPUParticles2D.new()
+var phone_anim: Tween
+var phone_open := false
+var drift := Vector2.ZERO
 var night := ColorRect.new()
 const ICE = Color("f5eae1")
 const SOFT = Color("b0abb0")
 const RED = Color("ff5247")
-const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0]
-const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1]
+const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0,120,0,0]
+const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1,260,100,100]
 
 func mount(parent, child):
 	parent.add_child(child)
@@ -164,19 +176,35 @@ func _ready():
 	if cfg.load("user://input02.cfg")==OK:
 		for i in opts.size():
 			opts[i] = clampi(int(cfg.get_value("options",str(i),opts[i])),MINIMUM[i],MAXIMUM[i])
+	mount(self,ambient)
+	ambient.stream = preload("res://midnight.wav")
+	ambient.volume_db = -80
+	ambient.play()
+	mount(self,click)
+	click.stream = preload("res://tap.wav")
 	build_ui()
 	apply()
-	show_page("title")
+	render_page("title")
+	veil.color.a = 1
+	create_tween().tween_property(veil,"color:a",0.0,.85).set_trans(Tween.TRANS_SINE)
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		mic.enable(false)
+		sight.held = false
 		if page=="play": show_page("pause")
 
 func _input(e):
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		if not e.pressed: sight.held = false
+		elif page=="play" and not phone_open and not switching:
+			sight.held = true
+	if switching:
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
-			if phone.visible: set_phone(false)
+			if phone_open: set_phone(false)
 			elif page=="play": show_page("pause")
 			elif page=="pause": show_page("play")
 			elif page=="options": show_page(previous)
@@ -186,21 +214,21 @@ func _input(e):
 		if page!="play": return
 		match e.physical_keycode:
 			KEY_TAB:
-				set_phone(not phone.visible)
+				set_phone(not phone_open)
 				get_viewport().set_input_as_handled()
 			KEY_F: flashlight()
 			KEY_E:
-				if not phone.visible: interact()
+				if not phone_open: interact()
 			KEY_CTRL:
 				if opts[9]: toggle_crouch = not toggle_crouch
 			KEY_M: show_page("options",2)
-	if page=="play" and not phone.visible and e is InputEventMouseMotion:
-		var delta = e.screen_relative * deg_to_rad(opts[1]*0.001)
+	if page=="play" and not phone_open and e is InputEventMouseMotion:
+		var delta = e.screen_relative * deg_to_rad(opts[1]*0.001)*sight.ratio
 		player.rotate_y(-delta.x)
 		camera.rotation.x = clampf(camera.rotation.x-delta.y*(opts[7]*0.01)*(-1 if opts[8] else 1),-1.54,1.54)
 
 func flashlight():
-	if phone.visible and phone_view=="home" and is_instance_valid(status): status.text = "Фонарь выключен" if torch.visible else "Фонарь включён"
+	if phone_open and phone_view=="home" and is_instance_valid(status): status.text = "Фонарь выключен" if torch.visible else "Фонарь включён"
 	if charge>0: torch.visible = not torch.visible
 
 func interact():
@@ -215,19 +243,26 @@ func interact():
 func key(code):
 	return float(Input.is_physical_key_pressed(code))
 
-func crouch(want):
-	if want == low: return
-	if not want and player.test_move(player.global_transform,Vector3.UP*0.68): return
-	low = want
-	shape.height = 1.12 if low else 1.8
-	hitbox.position.y = shape.height/2
+func crouch(want,dt):
+	# Keep the bottom of the capsule at the feet while changing height.
+	# Test the full standing clearance before expanding, including during reversals.
+	if not want and stance>0 and player.test_move(player.global_transform,Vector3.UP*(1.8-shape.height)):
+		want = true
+	var next = move_toward(stance,1.0 if want else 0.0,dt/(.34 if want else .39))
+	if stance==next: return
+	stance = next
+	low = stance>0
+	var weight = smoothstep(0.0,1.0,stance)
+	shape.height = 1.8-.68*weight
+	hitbox.position.y = shape.height*.5
+	eye = 1.64-.63*weight
 
 func _physics_process(dt):
-	if page != "play": return
-	crouch(toggle_crouch if opts[9] else Input.is_key_pressed(KEY_CTRL))
+	if page != "play" or switching: return
+	crouch(toggle_crouch if opts[9] else Input.is_key_pressed(KEY_CTRL),dt)
 	var dir = Vector3(key(KEY_D)-key(KEY_A),0,key(KEY_S)-key(KEY_W)).normalized()
-	if phone.visible: dir = Vector3.ZERO
-	var speed = 1.6 if low else (5.7 if Input.is_key_pressed(KEY_SHIFT) else 3.55)
+	if phone_open: dir = Vector3.ZERO
+	var speed = lerpf(5.7 if Input.is_key_pressed(KEY_SHIFT) else 3.55,1.6,smoothstep(0.0,1.0,stance))
 	var target = player.basis * dir * speed
 	var accel = 35 if opts[13] else (105 if dir!=Vector3.ZERO else 170)
 	var v = Vector3(player.velocity.x,0,player.velocity.z).move_toward(target,accel*dt)
@@ -235,25 +270,33 @@ func _physics_process(dt):
 	player.move_and_slide()
 	var pace = player.get_real_velocity().length()
 	phase += pace*dt*3.6
-	eye = lerpf(eye,1.01 if low else 1.64,1-exp(-24*dt))
 	camera.position.y = minf(eye,shape.height-0.07)+sin(phase)*0.0018*pace*opts[2]
 	elapsed += dt
-	charge = maxf(0,charge-dt*drain*(0.06*float(phone.visible)+0.14*float(torch.visible)))
+	charge = maxf(0,charge-dt*drain*(0.06*float(phone_open)+0.14*float(torch.visible)))
 	if charge<=0:
-		if phone.visible: set_phone(false)
+		if phone_open: set_phone(false)
 		torch.hide()
 	var obj = ray.get_collider()
-	prompt.text = "" if phone.visible else ("E    Дверь" if obj==door else ("E    Свет" if obj==switch else ""))
+	prompt.text = "" if phone_open else ("E    Дверь" if obj==door else ("E    Свет" if obj==switch else ""))
 	signal_cooldown = maxf(0,signal_cooldown-dt)
 	if mic.enabled and mic.hold>0 and signal_cooldown<=0 and not mic.playback.playing and not mic.recording:
 		signal_cooldown = 2.5
 		tone.play()
 
 func _process(dt):
+	mix = move_toward(mix,0.0 if page=="play" else 1.0,dt*1.55)
+	ambient.volume_db = linear_to_db(mix*opts[11]*opts[17]*0.0001)
+	if night.visible:
+		var target = get_viewport().get_mouse_position()/get_viewport().get_visible_rect().size-Vector2(.5,.5)
+		drift = drift.lerp(target.clamp(Vector2(-.5,-.5),Vector2(.5,.5))*.015,1-exp(-dt*2.2))
+		night.material.set_shader_parameter("drift",drift)
 	if page=="play":
+		sight.update(camera,dt,opts[0],opts[15]*.01,opts[16]*.01,player.get_real_velocity().length())
+		vignette.visible = sight.strength>0
+		if vignette.visible: vignette.material.set_shader_parameter("amount",sight.strength)
 		mic_dot.text = "●   СЛИШНО" if mic.hold>0 else ("●   Микрофон" if mic.enabled else "M    Микрофон выкл.")
 		mic_dot.modulate = RED if mic.hold>0 else ICE
-		guide.visible = bool(opts[12]) and not phone.visible
+		guide.visible = bool(opts[12]) and not phone_open
 		tick -= dt
 		if tick<=0:
 			tick = 0.2
@@ -319,9 +362,25 @@ func btn(parent,title,x,y,w,h,fn,mode=0):
 			st.set_border_width_all(1)
 			st.border_color = Color("ffafa280")
 		b.add_theme_stylebox_override(state,st)
+	if mode==0:
+		b.focus_entered.connect(animate_choice.bind(b,x,true))
+		b.focus_exited.connect(animate_choice.bind(b,x,false))
 	b.mouse_entered.connect(b.grab_focus)
+	b.pressed.connect(func():
+		click.pitch_scale = randf_range(.91,1.04)
+		click.play()
+	)
 	if fn.is_valid(): b.pressed.connect(fn)
 	return b
+
+func animate_choice(b,x,highlight):
+	if not b.is_inside_tree(): return
+	var old = b.get_meta("slide",null) if b.has_meta("slide") else null
+	if old and old.is_valid(): old.kill()
+	var tween = b.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	b.set_meta("slide",tween)
+	tween.tween_property(b,"position:x",x+(10 if highlight else 0),.21)
+	tween.tween_property(b,"modulate",Color.WHITE if highlight else Color("b9bfc2"),.18)
 
 func clear(node):
 	for child in node.get_children():
@@ -330,6 +389,12 @@ func clear(node):
 
 func build_ui():
 	mount(self,ui)
+	mount(ui,vignette)
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.material = ShaderMaterial.new()
+	vignette.material.shader = preload("res://lens.gdshader")
+	vignette.hide()
 	mount(ui,hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center = mount(hud,Control.new())
@@ -340,7 +405,7 @@ func build_ui():
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	label(bottom,"100  HP",38,-75,15)
 	rect(bottom,38,-44,132,3,ICE)
-	guide = label(bottom,"TAB   Телефон      /      F   Фонарь      /      ESC   Настройки",210,-63,16,ICE)
+	guide = label(bottom,"ЛКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",210,-63,16,ICE)
 	fps = label(hud,"",0,0,15,ICE)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.position = Vector2(hud.size.x-114,26)
@@ -382,51 +447,82 @@ func build_ui():
 	mount(ui,night)
 	night.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	night.material = ShaderMaterial.new()
-	night.material.shader = preload("res://sky.gdshader")
-	var baked = mount(self,SubViewport.new())
-	baked.size = Vector2i(1280,720)
-	baked.transparent_bg = true
-	baked.disable_3d = true
-	baked.render_target_update_mode = SubViewport.UPDATE_ONCE
-	mount(baked,preload("res://skyline.gd").new())
-	var forest = mount(night,TextureRect.new())
-	forest.texture = baked.get_texture()
-	forest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	forest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	forest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fade = mount(night,TextureRect.new())
-	var fade_texture = GradientTexture2D.new()
-	fade_texture.gradient = Gradient.new()
-	fade_texture.gradient.colors = PackedColorArray([Color("07080c"),Color("07080c"),Color("07080c00")])
-	fade_texture.gradient.offsets = PackedFloat32Array([0,0.305,0.54])
-	fade.texture = fade_texture
-	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	night.material.shader = preload("res://winter.gdshader")
+	night.material.set_shader_parameter("plate",preload("res://winter.png"))
+	mount(night,snow)
+	var flake = GradientTexture2D.new()
+	flake.width = 8
+	flake.height = 8
+	flake.fill = GradientTexture2D.FILL_RADIAL
+	flake.fill_from = Vector2(.5,.5)
+	flake.fill_to = Vector2(1,.5)
+	flake.gradient = Gradient.new()
+	flake.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	snow.texture = flake
+	snow.amount = 260
+	snow.lifetime = 10
+	snow.preprocess = 9
+	snow.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	snow.emission_rect_extents = Vector2(920,80)
+	snow.position = Vector2(640,-80)
+	snow.direction = Vector2(-.34,1)
+	snow.spread = 14
+	snow.initial_velocity_min = 69
+	snow.initial_velocity_max = 135
+	snow.gravity = Vector2(3,1)
+	snow.scale_amount_min = .18
+	snow.scale_amount_max = .72
+	snow.color = Color(.82,.92,1,.38)
+	snow.local_coords = true
+	night.resized.connect(func(): snow.scale = night.size/Vector2(1280,720))
 	mount(ui,menu)
 	menu.set_anchors_preset(Control.PRESET_CENTER)
 	menu.size = Vector2(1280,720)
 	menu.position = (get_viewport().get_visible_rect().size-menu.size)/2
 
+	mount(ui,veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.006,0.008,0.012,0)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 func set_phone(on):
 	if on and charge<=0: return
-	phone.visible = on
+	sight.held = false
+	phone_open = on
+	phone.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_ENABLED if on else Control.MOUSE_BEHAVIOR_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	if phone_anim: phone_anim.kill()
+	phone_anim = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD)
+	var resting = hud.size.y*.5-288
 	if on:
-		phone_screen("home")
+		if not phone.visible:
+			phone.position.y = resting+212
+			phone.rotation = .085
+			phone.modulate.a = 0
+		phone.show()
 		phone.pivot_offset = Vector2(148,560)
-		phone.scale = Vector2(0.9,0.9)
-		create_tween().tween_property(phone,"scale",Vector2.ONE,.15).set_trans(Tween.TRANS_QUAD)
+		phone_screen("home")
+		phone_anim.set_ease(Tween.EASE_OUT)
 	else:
 		mic.stop_record()
 		mic.playback.stop()
-		clear(phone_area)
+		phone_anim.set_ease(Tween.EASE_IN)
+	phone_anim.tween_property(phone,"position:y",resting if on else resting+212,.27 if on else .19)
+	phone_anim.tween_property(phone,"rotation",0.0 if on else .085,.23 if on else .19)
+	phone_anim.tween_property(phone,"modulate:a",1.0 if on else 0.0,.19)
+	if not on:
+		phone_anim.chain().tween_callback(func():
+			phone.hide()
+			clear(phone_area)
+		)
 
 func phone_screen(screen):
 	mic.stop_record()
 	mic.playback.stop()
 	clear(phone_area)
 	phone_view = screen
+	phone_area.modulate.a = 0
+	phone_area.create_tween().tween_property(phone_area,"modulate:a",1.0,.18)
 	var p = phone_area
 	if screen=="home":
 		label(p,"Пятница, 22 декабря",65,131,15)
@@ -476,6 +572,7 @@ func apply():
 	Engine.max_fps = caps[opts[4]]
 	fps.visible = bool(opts[5])
 	mic.threshold = -opts[10]
+	click.volume_db = linear_to_db(opts[11]*.005)
 	tone.volume_db = linear_to_db(opts[11]/100.0)
 	mic.playback.volume_db = tone.volume_db
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opts[6] else DisplayServer.VSYNC_DISABLED)
@@ -493,7 +590,8 @@ func option_text(i):
 	match i:
 		0: return str(v)+"°"
 		1: return "%.3f°" % (v*.001)
-		3,7,11: return str(v)+" %"
+		15: return "%.2f×" % (v*.01)
+		3,7,11,16,17: return str(v)+" %"
 		4: return str(caps[v]) if v else "Без лимита"
 		9: return "Переключать" if v else "Удерживать"
 		10: return "−%d дБ" % v
@@ -533,9 +631,9 @@ func options(which):
 	rect(menu,0,0,1280,720,Color("0c0c10f8"))
 	label(menu,"НАСТРОЙКИ",84,51,47).add_theme_font_override("font",title_font)
 	rect(menu,86,143,1070,1,Color("454145"))
-	var names = ["Управление","Изображение","Микрофон и звук"]
+	var names = ["Управление","Изображение","Микрофон и звук","Концентрация"]
 	for i in names.size():
-		btn(menu,names[i],85,186+i*62,265,50,options.bind(i),2 if tab==i else 1)
+		btn(menu,names[i],85,186+i*62,265,50,switch_tab.bind(i),2 if tab==i else 1)
 	btn(menu,"Назад     Esc",85,592,265,48,show_page.bind(previous),1)
 	if tab==0:
 		row(1,"Чувствительность",183)
@@ -554,6 +652,10 @@ func options(which):
 		row(5,"Показать FPS",439)
 		row(12,"Подсказки",503)
 		label(menu,"Для меньшей задержки оставь VSync выключенным.",416,610,16,SOFT)
+	elif tab==3:
+		row(15,"Приближение",195)
+		row(16,"Движение взгляда",264)
+		label(menu,"Удерживай левую кнопку мыши, чтобы присмотреться.\nОтпусти, чтобы вернуть обычный обзор.\n\nПри 0 % камера приближает без покачивания.",416,369,18,SOFT)
 	else:
 		var device = mount(menu,OptionButton.new())
 		device.position = Vector2(416,184)
@@ -570,21 +672,51 @@ func options(which):
 		)
 		mic_controls(menu,416,251,732,false)
 		row(10,"Порог шума",363)
-		row(11,"Громкость",426)
-		label(menu,"При превышении порога игра подаст сигнал. Для записи открой\nтелефон по Tab и выбери «Диктофон». Звук остаётся на устройстве.\n\nМикрофон выключается при потере фокуса и выходе в главное меню.",416,512,16,SOFT)
+		row(11,"Громкость",419)
+		row(17,"Атмосфера меню",474)
+		label(menu,"При превышении порога игра подаст сигнал. Для записи открой\nтелефон по Tab и выбери «Диктофон». Звук остаётся на устройстве.\n\nМикрофон выключается при потере фокуса и выходе в главное меню.",416,542,16,SOFT)
 
 func start(rate):
 	drain = rate
 	camera.rotation = Vector3.ZERO
 	show_page("play")
 
+func switch_tab(index):
+	if switching or index==tab: return
+	switching = true
+	var t = create_tween().set_trans(Tween.TRANS_SINE)
+	t.tween_property(menu,"modulate:a",.45,.1)
+	t.tween_callback(options.bind(index))
+	t.tween_property(menu,"modulate:a",1.0,.15)
+	t.tween_callback(func(): switching = false)
+
 func show_page(next,which=0):
-	if phone.visible: set_phone(false)
+	if switching: return
+	switching = true
+	sight.held = false
+	var full = page=="play" or next=="play" or next=="quit"
+	var fade = veil if full else menu
+	var prop = "color:a" if full else "modulate:a"
+	var t = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_property(fade,prop,1.0 if full else 0.0,.24 if full else .15)
+	if next=="quit":
+		ambient.stop()
+		t.tween_callback(get_tree().quit)
+		return
+	t.tween_callback(render_page.bind(next,which))
+	t.tween_property(fade,prop,0.0 if full else 1.0,.32 if full else .22)
+	t.tween_callback(func(): switching = false)
+
+func render_page(next,which=0):
+	if phone_open: set_phone(false)
 	if next=="options": previous = "pause" if page=="play" else page
+	sight.reset(camera,opts[0])
+	vignette.hide()
 	page = next
 	hud.visible = page=="play"
 	menu.visible = not hud.visible
 	night.visible = menu.visible
+	snow.emitting = menu.visible
 	camera.current = hud.visible
 	get_viewport().disable_3d = not hud.visible
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if hud.visible else Input.MOUSE_MODE_VISIBLE
@@ -602,18 +734,25 @@ func show_page(next,which=0):
 		camera.position.y = 1.64
 		eye = 1.64
 		toggle_crouch = false
-		crouch(false)
+		crouch(false,1.0)
 		elapsed = 0
 		charge = 100
 		torch.hide()
 		room_light.show()
 		opened = false
 		door.position.x = 1.825
-	label(menu,"V I T H E L     /     0 2",96,64,14,SOFT)
+	label(menu,"V I T H E L      /      З И М А",96,64,14,SOFT)
 	rect(menu,96,104,38,2,RED)
 	var heading = "22:22" if page=="title" else ("ПАУЗА" if page=="pause" else "СЛОЖНОСТЬ")
 	var title = label(menu,heading,86,97,145 if page=="title" else 76,ICE)
 	title.add_theme_font_override("font",title_font)
+	title.add_theme_color_override("font_shadow_color",Color("7f1818a0"))
+	title.add_theme_constant_override("shadow_offset_x",3)
+	title.add_theme_constant_override("shadow_offset_y",1)
+	if page=="title":
+		title.modulate.a = 0.2
+		title.create_tween().tween_property(title,"modulate:a",1.0,.74)
+		label(menu,"П О С Л Е    З В О Н К А",98,291,13,Color("cfa497"))
 	if page=="level":
 		btn(menu,"Лёгкая",86,295,300,51,start.bind(0.7)).grab_focus()
 		btn(menu,"Обычная",86,350,300,51,start.bind(1.0))
@@ -625,6 +764,6 @@ func show_page(next,which=0):
 		btn(menu,"Продолжить" if paused else "Играть",86,334,300,51,show_page.bind("play" if paused else "level")).grab_focus()
 		btn(menu,"Настройки",86,392,300,51,show_page.bind("options"))
 		btn(menu,"Микрофон",86,450,300,51,show_page.bind("options",2))
-		btn(menu,"Главное меню" if paused else "Выход",86,508,300,51,show_page.bind("title") if paused else get_tree().quit)
+		btn(menu,"Главное меню" if paused else "Выход",86,508,300,51,show_page.bind("title") if paused else show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.2    /    ТЕСТ",1086,645,14,SOFT)
+	label(menu,"0.3    /    ТЕСТ",1086,645,14,SOFT)
