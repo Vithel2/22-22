@@ -1,7 +1,7 @@
 # 22:22 · Vithel
-[Скачать 0.7 для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-v0.7-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
-В версии 0.7 можно пройти «Третий стук» с двумя финалами или исследовать школу. Включи резерв в подвале и подойди к ноутбуку на втором этаже. Удерживай ПКМ, чтобы присмотреться. [Управление](Godot/README.txt) · [Звуки и лицензии](Godot/audio/CREDITS.txt) · [Послушать 11 секунд игры](preview/v07/gameplay.mp3)
-![Школа, камеры, MAX и пауза](preview/v07/gallery.jpg)
+[Скачать 0.8 для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-v0.8-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
+В версии 0.8 можно пройти «Третий стук» с тремя вариантами финала или исследовать школу. Найди модуль в инвентарной, включи резерв в подвале и подойди к ноутбуку на втором этаже. Удерживай ПКМ, чтобы присмотреться. [Управление](Godot/README.txt) · [Звуки и лицензии](Godot/audio/CREDITS.txt) · [Послушать 11 секунд игры](preview/v08/gameplay.mp3)
+![Сцены из школы и MAX](preview/v08/gallery.jpg)
 
 ## Версия Unreal Engine
 Исходный проект для Unreal Engine 5.5, Windows x64. Технический этап без авторских моделей. Сборка в движке пока не проведена.

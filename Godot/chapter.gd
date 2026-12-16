@@ -20,9 +20,9 @@ var env
 var objects = []
 var details = []
 var light
-const BELL = preload("res://bell.wav")
-const KNOCK = preload("res://knock.wav")
-const MSG = preload("res://message.wav")
+const BELL = preload("res://audio/bell_01.ogg")
+const KNOCK = preload("res://audio/wooden_02.ogg")
+const MSG = preload("res://audio/bell_03.ogg")
 const TIMES = [0,0,3,3,6,10,19,22,22]
 
 func plaque(where,text,size,back=false):
@@ -129,7 +129,7 @@ func advance(next):
 			sound(MSG)
 		Part.RETURN:
 			goal.text = "Вернись через лаз к двери с надписью «ВЫХОД»"
-			narrate("Два коротких. Пауза. Ещё один.\nНаш с папой знак.")
+			narrate("Кто-то повторил папин стук. Надо проверить камеры.\nМодуль от резерва физрук забрал в инвентарную.")
 			sound(KNOCK)
 		Part.CHOICE:
 			goal.text = "E    Открыть дверь     /     Tab    Ответить на сообщение"
@@ -155,6 +155,7 @@ func tick(dt):
 				if look>=.78: advance(Part.LETTER)
 			else: look = 0.0
 		Part.RETURN:
+			if game.shift.full and not game.shift.diary: return
 			if game.player.position.z>2.5 and abs(game.player.position.x)<1.7:
 				advance(Part.CHOICE)
 			elif game.player.position.z>.2:
@@ -207,7 +208,8 @@ func finish(index):
 	stage = Part.DONE
 	voice.stop()
 	game.mic.enable(false)
-	game.show_page("ending")
+	if game.shift.full: game.shift.cut(4+index)
+	else: game.show_page("ending")
 
 func epilogue():
 	var m = game.menu
@@ -218,6 +220,9 @@ func epilogue():
 		"Папа вошёл и поставил пакеты у двери.\nНа его ботинках не было снега.\n\nИз одного пакета зазвонил мой телефон.\nТот самый, что я держал в руке.",
 		"Я не открыл. Через минуту во двор въехала папина машина.\nМы вышли вместе. На снегу осталось две цепочки следов.\n\nКогда мы проезжали мимо второго этажа, я увидел себя у окна.\nЯ поднял руку и постучал по стеклу. Два раза. Пауза."
 	][ending]
+	if game.messenger.proof and ending==1 and game.shift.diary:
+		title="Две подписи"
+		body="Я показал папе снимок из класса. Он сразу узнал мальчика.\n«Это я. Восьмой класс. В тот вечер меня тоже ждали».\n\nМы уехали до третьего стука. В журнале осталось две подписи.\nМоя и папина. Обе за сегодняшнее число."
 	game.label(m,title,88,156,61).add_theme_font_override("font",game.title_font)
 	game.label(m,body,95,290,23)
 	if game.messenger.proof:

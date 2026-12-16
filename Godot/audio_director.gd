@@ -16,7 +16,7 @@ var last := -1
 func setup(game):
 	g = game
 	for node in [score,pulse,knock]: add_child(node)
-	score.stream = preload("res://audio/horror.ogg")
+	score.stream = preload("res://audio/Darkest.ogg")
 	score.volume_db = -80
 	score.play()
 	pulse.stream = preload("res://audio/heart.wav")
@@ -31,7 +31,7 @@ func setup(game):
 	room.room_size = .61
 	knock.bus = "Hall"
 	g.stride.foot.bus = "Hall"
-	knock.stream = preload("res://knock.wav")
+	knock.stream = preload("res://audio/wooden_02.ogg")
 	for i in 5:
 		samples[0].append(load("res://audio/tile%d.ogg"%i))
 		samples[1].append(load("res://audio/wood%d.ogg"%i))
@@ -63,6 +63,8 @@ func _process(dt):
 	var bed = 1.0-smoothstep(18.0,25.0,cycle)+smoothstep(36.0,46.0,cycle)
 	var goal = (.26*bed+.22*tension) if playing else .32
 	if g.page=="cctv": goal = .09
+	elif not playing and g.page!="film": goal=0
+	elif playing: goal*=1.46
 	if playing and g.chapter.stage==3 and g.chapter.age<5: goal = 0
 	music_gain = move_toward(music_gain,goal,dt*.33)
 	score.volume_db = linear_to_db(master*g.opts[22]*.01*music_gain)

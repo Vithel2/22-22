@@ -89,7 +89,7 @@ func view(dt):
 	var panic = g.sound.tension
 	camera.rotation.z -= (.029*lean+turn+.0022*panic*sin(17*sight.time))*weight+.005*sin(phase)*amp
 	camera.h_offset += weight*(.014*lean+.004*panic*cos(sight.time*12))
-	if g.phone_open: g.phone.rotation = weight*panic*.007*sin(10.1*sight.time)
+	if g.phone_open and not g.phone_anim.is_running(): g.phone.rotation = weight*panic*.007*sin(10.1*sight.time)
 	camera.h_offset += .017*sin(phase)*amp
 	camera.v_offset += (.018*sin(2*phase-.55)+.003*sin(phase))*amp+weight*(push*1.3+.0028*breath)
 	if not sight.held or not g.opts[19] or g.phone_open:

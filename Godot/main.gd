@@ -1,5 +1,6 @@
 extends Node3D
 
+var shift = preload("res://night_shift.gd").new()
 var campus = preload("res://campus.gd").new()
 var cctv = preload("res://surveillance.gd").new()
 var messenger = preload("res://messenger.gd").new()
@@ -192,11 +193,11 @@ func _ready():
 		for i in opts.size():
 			opts[i] = clampi(int(cfg.get_value("options",str(i),opts[i])),MINIMUM[i],MAXIMUM[i])
 	mount(self,ambient)
-	ambient.stream = preload("res://midnight.wav")
+	ambient.stream = preload("res://audio/Classic.ogg")
 	ambient.volume_db = -80
 	ambient.play()
 	mount(self,click)
-	click.stream = preload("res://tap.wav")
+	click.stream = preload("res://audio/switch_01.ogg")
 	mount(self,handset)
 	mount(self,stride)
 	build_ui()
@@ -213,6 +214,8 @@ func _ready():
 	sound.setup(self)
 	mount(self,messenger)
 	messenger.setup(self)
+	mount(self,shift)
+	shift.setup(self)
 	player.floor_snap_length = .32
 	player.floor_constant_speed = true
 	mic.scan()
@@ -229,6 +232,13 @@ func _notification(what):
 		if page=="play": show_page("pause")
 
 func _input(e):
+	if page=="film":
+		if e is InputEventKey and e.pressed and e.keycode in [KEY_SPACE,KEY_ESCAPE]: shift.skip()
+		return
+	if page=="play" and not phone_open and shift.held and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		if e.pressed: shift.charging=true
+		elif shift.charging: shift.release_ball(true)
+		return
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT:
 		if not e.pressed: sight.held = false
 		elif page=="play" and not phone_open and not switching:
@@ -269,7 +279,7 @@ func flashlight():
 func interact():
 	ray.force_raycast_update()
 	var obj = ray.get_collider()
-	if cctv.use(obj) or chapter.use(obj): return
+	if shift.use(obj) or cctv.use(obj) or chapter.use(obj): return
 	if obj == switch: room_light.visible = not room_light.visible
 	if obj == door:
 		if opened and abs(player.position.x-1.825)<0.85 and abs(player.position.z)<0.45: return
@@ -327,14 +337,18 @@ func _physics_process(dt):
 	if not phone_open:
 		if obj==campus.laptop: prompt.text = "E    Камеры"
 		if obj==campus.backup: prompt.text = "E    Зарядить резерв" if campus.powered else "E    Включить резерв"
+	if not phone_open and page=="play": shift.update(dt,obj)
 	signal_cooldown = maxf(0,signal_cooldown-dt)
 	if mic.enabled and mic.hold>0 and signal_cooldown<=0 and not mic.playback.playing and not mic.recording:
 		signal_cooldown = 2.5
 		tone.play()
 
 func _process(dt):
+	if page=="film":
+		shift.film(dt)
+		return
 	mix = move_toward(mix,0.0 if page=="play" else 1.0,dt*1.55)
-	ambient.volume_db = linear_to_db(mix*opts[11]*opts[17]*0.0001)
+	ambient.volume_db = linear_to_db(mix*opts[11]*opts[17]*0.00005)
 	if title_cam.current and page in ["title","level"]:
 		var t = Time.get_ticks_msec()*.00057
 		title_cam.look_at(Vector3(17,1.38+.14*cos(t),-.88+.37*sin(t*.72)))
@@ -349,6 +363,7 @@ func _process(dt):
 		vignette.visible = sight.strength>0 or stride.lid>0 or sound.tension>.35
 		vignette.material.set_shader_parameter("blink",stride.lid)
 		if vignette.visible: vignette.material.set_shader_parameter("amount",sight.strength)
+		mic_dot.visible = mic.enabled
 		mic_dot.text = "●   СЛИШНО" if mic.hold>0 else ("●   Микрофон" if mic.enabled else "M    Микрофон выкл.")
 		mic_dot.modulate = RED if mic.hold>0 else ICE
 		guide.visible = bool(opts[12]) and not phone_open
@@ -457,7 +472,11 @@ func build_ui():
 	var center = mount(hud,Control.new())
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	rect(center,-2,-2,4,4,ICE)
-	prompt = label(center,"",-44,28,17)
+	prompt = label(center,"",-240,42,16)
+	prompt.size.x=480
+	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_constant_override("outline_size",5)
+	prompt.add_theme_color_override("font_outline_color",Color.BLACK)
 	var bottom = mount(hud,Control.new())
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",342,-63,15,ICE)
@@ -514,6 +533,7 @@ func build_ui():
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func set_phone(on):
+	if on and shift.held: shift.release_ball(false)
 	if on and charge<=0: return
 	sight.held = false
 	stride.reset_blink()
@@ -713,7 +733,11 @@ func start(rate):
 	drain = rate
 	chapter.reset(story_mode)
 	camera.rotation = Vector3.ZERO
-	show_page("play")
+	shift.full=story_mode
+	if story_mode:
+		render_page("play")
+		shift.cut(0)
+	else: show_page("play")
 
 func switch_tab(index):
 	if switching or index==tab: return
@@ -749,6 +773,7 @@ func render_page(next,which=0):
 	stride.reset_blink()
 	vignette.hide()
 	page = next
+	shift.charging=false
 	chapter.voice.stream_paused = page!="play"
 	hud.visible = page=="play"
 	menu.visible = not hud.visible
@@ -776,6 +801,7 @@ func render_page(next,which=0):
 		cctv.reset()
 		sound.reset()
 		messenger.reset()
+		shift.reset()
 		handset.locked = false
 		story_mode = false
 		chapter.reset(false)
@@ -831,4 +857,4 @@ func render_page(next,which=0):
 		btn(menu,"Микрофон",86,487,300,51,show_page.bind("options",2))
 		btn(menu,"Выход",86,544,300,51,show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.7    /    I",1086,645,14,SOFT)
+	label(menu,"0.8    /    I",1086,645,14,SOFT)

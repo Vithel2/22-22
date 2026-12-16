@@ -15,3 +15,21 @@ https://freesound.org/people/swuing/sounds/38873/
 and Squeaky footstep.wav by ceberation
 https://freesound.org/people/ceberation/sounds/235524/
 https://creativecommons.org/licenses/by/3.0/
+
+Version 0.8
+"Darkest Child" and "Classic Horror 1" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/Darkest%20Child.mp3
+https://incompetech.com/music/royalty-free/mp3-royaltyfree/Classic%20Horror%201.mp3
+Converted to Ogg Vorbis, looped with dynamic gain.
+
+100 CC0 SFX by rubberduck, CC0
+https://opengameart.org/content/100-cc0-sfx
+bell_01, bell_03, switch_01, door_open, hit_01, key_open_01, wooden_02.
+Pitch and volume adjusted during play.
+
+Surface textures by Poly Haven, CC0
+https://polyhaven.com/a/wood_table_001
+https://polyhaven.com/a/plastered_wall_02
+https://polyhaven.com/a/concrete_floor_02

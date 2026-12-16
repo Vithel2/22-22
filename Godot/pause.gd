@@ -20,7 +20,7 @@ static func draw(g):
 	var objective = g.label(m,task if task else "Прислушайся к звонку",587,251,23)
 	objective.size.x = 560
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	g.label(m,"Этаж 2   •   Кабинет справа" if g.campus.powered else "Резервное питание   •   Спуск в подвал за лестницей",587,334,16,g.SOFT)
+	g.label(m,"План школы   •   Телефон → Школа → Карта" if g.story_mode else ("Этаж 2   •   Кабинет справа" if g.campus.powered else "Резервное питание   •   Спуск в подвал за лестницей"),587,334,16,g.SOFT)
 	h.panel(m,589,383,558,1,"394451",0)
 	for i in 3:
 		var x = 589+190*i
