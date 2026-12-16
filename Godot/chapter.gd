@@ -88,7 +88,7 @@ func reset(on):
 	writing.text = "Дежурный — Тимофей"
 	for f in fixtures: f.show()
 	for l in power: l.show()
-	env.ambient_light_energy = .22 if on else .46
+	env.ambient_light_energy = .15 if on else .245
 	if on:
 		game.torch.light_energy = 2.35
 		narrate("Папа уехал в Давлеканово за продуктами.\nЯ обещал дождаться его на посту.")
@@ -220,4 +220,6 @@ func epilogue():
 	][ending]
 	game.label(m,title,88,156,61).add_theme_font_override("font",game.title_font)
 	game.label(m,body,95,290,23)
+	if game.messenger.proof:
+		game.label(m,"MAX   /   22:23     На присланном мне снимке у доски теперь стояли двое.",95,488,18,Color("c2d6e7"))
 	game.btn(m,"В главное меню",77,550,380,58,game.show_page.bind("title")).grab_focus()

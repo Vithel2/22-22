@@ -5,6 +5,7 @@ var recovery := 0.0
 var sprint := false
 var pace := 0.0
 var phase := 0.0
+var turn := 0.0
 var lean := 0.0
 var push := 0.0
 var last_forward := 0.0
@@ -22,7 +23,7 @@ var g
 func setup(game,bottom,center):
 	g = game
 	add_child(foot)
-	foot.stream = preload("res://floor.wav")
+	foot.max_polyphony = 3
 	panel = g.mount(bottom,preload("res://vitals.gd").new())
 	panel.position = Vector2(31,-110)
 	panel.face = g.font
@@ -42,6 +43,8 @@ func reset():
 	recovery = 0
 	pace = 0
 	phase = 0
+	turn = 0
+	panel.bpm = 68
 	lean = 0
 	push = 0
 	last_forward = 0
@@ -74,19 +77,21 @@ func walk(dt,local_velocity):
 	var prev = phase
 	phase += distance*dt*lerpf(2.05,1.73,clampf(distance/5.7,0,1))
 	if int(prev/PI)!=int(phase/PI) and distance>.45 and g.player.is_on_floor():
-		foot.pitch_scale = randf_range(.90,1.10)
-		foot.volume_db = linear_to_db(g.opts[11]*.01*clampf(distance*.15,.13,.85))
-		foot.play()
+		g.sound.step(foot,distance)
 
 func view(dt):
 	var camera = g.camera
 	var sight = g.sight
 	var weight = g.opts[18]*.01 if g.opts[2] else 0.0
-	var amp = weight*clampf(pace/5.7,0,1)*(1-.63*sight.strength)
+	var amp = 1.21*weight*clampf(pace/5.7,0,1)*(1-.63*sight.strength)
 	var breath = sin(sight.time*1.74+.26*sin(sight.time*.43))*(1.0+(100-stamina)*.012)
-	camera.rotation.z -= .013*lean*weight+.0035*sin(phase)*amp
+	turn *= exp(-dt*9)
+	var panic = g.sound.tension
+	camera.rotation.z -= (.029*lean+turn+.0022*panic*sin(17*sight.time))*weight+.005*sin(phase)*amp
+	camera.h_offset += weight*(.014*lean+.004*panic*cos(sight.time*12))
+	if g.phone_open: g.phone.rotation = weight*panic*.007*sin(10.1*sight.time)
 	camera.h_offset += .017*sin(phase)*amp
-	camera.v_offset += (.018*sin(2*phase-.55)+.003*sin(phase))*amp+weight*(push+.0023*breath)
+	camera.v_offset += (.018*sin(2*phase-.55)+.003*sin(phase))*amp+weight*(push*1.3+.0028*breath)
 	if not sight.held or not g.opts[19] or g.phone_open:
 		if blink_time==0:
 			if until_blink<2.7: reset_blink()

@@ -1,11 +1,16 @@
 extends Node3D
 
+var campus = preload("res://campus.gd").new()
+var cctv = preload("res://surveillance.gd").new()
+var messenger = preload("res://messenger.gd").new()
+var sound = preload("res://audio_director.gd").new()
 var chapter = preload("res://chapter.gd").new()
 var story_mode := false
 var diagnostics: Label
 var player := CharacterBody3D.new()
 var hitbox := CollisionShape3D.new()
 var shape := CapsuleShape3D.new()
+var title_cam := Camera3D.new()
 var camera := Camera3D.new()
 var torch := SpotLight3D.new()
 var ray := RayCast3D.new()
@@ -30,7 +35,7 @@ var clock: Label
 var battery: Label
 var prompt: Label
 var fps: Label
-var opts := [100,65,1,100,0,1,0,100,0,0,34,100,1,0,0,185,80,55,85,1,1]
+var opts := [100,65,1,100,0,1,0,100,0,0,34,100,1,0,0,185,80,32,103,1,1,84,68,68]
 var caps := [0,30,60,90,120,144,165,240]
 var tick := 0.0
 var mic = preload("res://microphone.gd").new()
@@ -66,8 +71,8 @@ var night := ColorRect.new()
 const ICE = Color("f5eae1")
 const SOFT = Color("b0abb0")
 const RED = Color("ff5247")
-const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0,120,0,0,0,0,0]
-const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1,260,100,100,150,1,1]
+const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0,120,0,0,0,0,0,0,0,0]
+const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1,260,100,100,150,1,1,100,100,100]
 
 func mount(parent, child):
 	parent.add_child(child)
@@ -107,15 +112,19 @@ func school():
 	world.environment = env
 	chapter.env = env
 	env.background_mode = Environment.BG_COLOR
+	env.fog_enabled = true
+	env.fog_density = .026
+	env.fog_light_color = Color("263544")
+	env.fog_light_energy = .56
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("a8bed1")
 	env.ambient_light_energy = 0.46
 	box(0,-0.1,0,10,0.2,10,"414f59")
 	box(0,3.3,0,10,0.2,10,"636f76")
 	for side in [-5,5]:
-		box(side,1.6,0,0.12,3.2,10,"66737c")
+		if side<0: box(side,1.6,0,0.12,3.2,10,"66737c")
 		box(0,1.6,side,10,3.2,0.12,"63717a")
-		box(side*.984,1.1,0,0.02,0.06,10,"c9603c",false)
+		if side<0: box(side*.984,1.1,0,0.02,0.06,10,"c9603c",false)
 		box(0,1.1,side*.984,10,0.06,0.02,"c9603c",false)
 	for i in range(-4,5):
 		box(i,0.001,0,0.012,0.002,10,"758491",false)
@@ -136,7 +145,7 @@ func school():
 		var marker = mount(self,Label3D.new())
 		marker.position = Vector3(x,2.65 if x>0 else 1.74,0.108)
 		marker.text = "E" if x>0 else "CTRL"
-		marker.font_size = 58
+		marker.font_size = 36
 		marker.outline_size = 0
 		marker.font = font
 		marker.double_sided = false
@@ -193,6 +202,19 @@ func _ready():
 	build_ui()
 	mount(self,chapter)
 	chapter.setup(self)
+	mount(self,campus)
+	campus.setup(self)
+	mount(self,title_cam)
+	title_cam.position = Vector3(6.4,1.48,1.31)
+	title_cam.fov = 63
+	mount(self,cctv)
+	cctv.setup(self)
+	mount(self,sound)
+	sound.setup(self)
+	mount(self,messenger)
+	messenger.setup(self)
+	player.floor_snap_length = .32
+	player.floor_constant_speed = true
 	mic.scan()
 	apply()
 	render_page("title")
@@ -218,7 +240,7 @@ func _input(e):
 		if e.keycode==KEY_ESCAPE:
 			if phone_open: handset.back()
 			elif page=="play": show_page("pause")
-			elif page=="pause": show_page("play")
+			elif page in ["pause","cctv"]: show_page("play")
 			elif page=="options": show_page(previous)
 			elif page in ["level","ending"]: show_page("title")
 			get_viewport().set_input_as_handled()
@@ -237,6 +259,7 @@ func _input(e):
 			KEY_M: show_page("options",2)
 	if page=="play" and not phone_open and e is InputEventMouseMotion:
 		var delta = e.screen_relative * deg_to_rad(opts[1]*0.001)*sight.ratio
+		stride.turn = clampf(stride.turn+delta.x*.042,-.028,.028)
 		player.rotate_y(-delta.x)
 		camera.rotation.x = clampf(camera.rotation.x-delta.y*(opts[7]*0.01)*(-1 if opts[8] else 1),-1.54,1.54)
 
@@ -246,7 +269,7 @@ func flashlight():
 func interact():
 	ray.force_raycast_update()
 	var obj = ray.get_collider()
-	if chapter.use(obj): return
+	if cctv.use(obj) or chapter.use(obj): return
 	if obj == switch: room_light.visible = not room_light.visible
 	if obj == door:
 		if opened and abs(player.position.x-1.825)<0.85 and abs(player.position.z)<0.45: return
@@ -283,6 +306,10 @@ func _physics_process(dt):
 	var v = Vector3(player.velocity.x,0,player.velocity.z).move_toward(target,accel*dt)
 	player.velocity = Vector3(v.x,player.velocity.y-18*dt,v.z)
 	player.move_and_slide()
+	for i in player.get_slide_collision_count():
+		var obj_hit = player.get_slide_collision(i).get_collider()
+		if obj_hit is RigidBody3D and dir.length()>0:
+			obj_hit.apply_central_impulse((target.normalized()+Vector3.UP*.28)*1.4)
 	stride.walk(dt,player.basis.inverse()*player.get_real_velocity())
 	camera.position.y = minf(eye,shape.height-.07)
 	elapsed += dt
@@ -297,6 +324,9 @@ func _physics_process(dt):
 	if story_mode and not phone_open:
 		if obj==chapter.entrance: prompt.text = "E    Дверь"
 		elif obj==chapter.board: prompt.text = "ПКМ    Присмотреться"
+	if not phone_open:
+		if obj==campus.laptop: prompt.text = "E    Камеры"
+		if obj==campus.backup: prompt.text = "E    Зарядить резерв" if campus.powered else "E    Включить резерв"
 	signal_cooldown = maxf(0,signal_cooldown-dt)
 	if mic.enabled and mic.hold>0 and signal_cooldown<=0 and not mic.playback.playing and not mic.recording:
 		signal_cooldown = 2.5
@@ -305,6 +335,9 @@ func _physics_process(dt):
 func _process(dt):
 	mix = move_toward(mix,0.0 if page=="play" else 1.0,dt*1.55)
 	ambient.volume_db = linear_to_db(mix*opts[11]*opts[17]*0.0001)
+	if title_cam.current and page in ["title","level"]:
+		var t = Time.get_ticks_msec()*.00057
+		title_cam.look_at(Vector3(17,1.38+.14*cos(t),-.88+.37*sin(t*.72)))
 	if night.visible:
 		var target = get_viewport().get_mouse_position()/get_viewport().get_visible_rect().size-Vector2(.5,.5)
 		drift = drift.lerp(target.clamp(Vector2(-.5,-.5),Vector2(.5,.5))*.015,1-exp(-dt*2.2))
@@ -313,7 +346,7 @@ func _process(dt):
 		sight.update(camera,dt,opts[0],opts[15]*.01,opts[16]*.01,player.get_real_velocity().length())
 		stride.view(dt)
 		handset.tick(dt)
-		vignette.visible = sight.strength>0 or stride.lid>0
+		vignette.visible = sight.strength>0 or stride.lid>0 or sound.tension>.35
 		vignette.material.set_shader_parameter("blink",stride.lid)
 		if vignette.visible: vignette.material.set_shader_parameter("amount",sight.strength)
 		mic_dot.text = "●   СЛИШНО" if mic.hold>0 else ("●   Микрофон" if mic.enabled else "M    Микрофон выкл.")
@@ -427,7 +460,7 @@ func build_ui():
 	prompt = label(center,"",-44,28,17)
 	var bottom = mount(hud,Control.new())
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",300,-63,15,ICE)
+	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",342,-63,15,ICE)
 	fps = label(hud,"",0,0,15,ICE)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.position = Vector2(hud.size.x-114,26)
@@ -566,7 +599,7 @@ func option_text(i):
 		0: return str(v)+"°"
 		1: return "%.3f°" % (v*.001)
 		15: return "%.2f×" % (v*.01)
-		3,7,11,16,17,18: return str(v)+" %"
+		3,7,11,16,17,18,21,22,23: return str(v)+" %"
 		4: return str(caps[v]) if v else "Без лимита"
 		9: return "Переключать" if v else "Удерживать"
 		10: return "−%d дБ" % v
@@ -606,7 +639,7 @@ func options(which):
 	rect(menu,0,0,1280,720,Color("0c0c10f8"))
 	label(menu,"НАСТРОЙКИ",84,51,47).add_theme_font_override("font",title_font)
 	rect(menu,86,143,1070,1,Color("454145"))
-	var names = ["Управление","Изображение","Микрофон и звук","Концентрация"]
+	var names = ["Управление","Изображение","Микрофон","Концентрация","Звук"]
 	for i in names.size():
 		btn(menu,names[i],85,186+i*62,265,50,switch_tab.bind(i),2 if tab==i else 1)
 	btn(menu,"Назад     Esc",85,592,265,48,show_page.bind(previous),1)
@@ -628,6 +661,12 @@ func options(which):
 		row(12,"Подсказки",503)
 		row(20,"Шкалы состояния",555)
 		label(menu,"Для меньшей задержки оставь VSync выключенным.",416,610,16,SOFT)
+	elif tab==4:
+		row(11,"Общая громкость",182)
+		row(21,"Сердцебиение",252)
+		row(22,"Музыка",322)
+		row(23,"Шаги",392)
+		row(17,"Фон меню",462)
 	elif tab==3:
 		row(15,"Приближение",195)
 		row(16,"Движение взгляда",264)
@@ -696,6 +735,7 @@ func show_page(next,which=0):
 	t.tween_property(fade,prop,1.0 if full else 0.0,.24 if full else .15)
 	if next=="quit":
 		ambient.stop()
+		sound.score.stop()
 		t.tween_callback(get_tree().quit)
 		return
 	t.tween_callback(render_page.bind(next,which))
@@ -713,13 +753,18 @@ func render_page(next,which=0):
 	hud.visible = page=="play"
 	menu.visible = not hud.visible
 	var in_room = page=="play" or page=="pause"
-	night.visible = not in_room
+	var corridor = page in ["title","level"]
+	night.visible = not in_room and not corridor
 	snow.emitting = night.visible
-	camera.current = in_room
-	get_viewport().disable_3d = not in_room
+	if corridor: title_cam.current = true
+	else: camera.current = true
+	get_viewport().disable_3d = not (in_room or corridor)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if hud.visible else Input.MOUSE_MODE_VISIBLE
 	clear(menu)
 	if hud.visible: return
+	if page=="cctv":
+		cctv.screen()
+		return
 	if page=="ending":
 		chapter.epilogue()
 		return
@@ -728,6 +773,9 @@ func render_page(next,which=0):
 		return
 	if page=="title":
 		stride.reset()
+		cctv.reset()
+		sound.reset()
+		messenger.reset()
 		handset.locked = false
 		story_mode = false
 		chapter.reset(false)
@@ -747,15 +795,19 @@ func render_page(next,which=0):
 		opened = false
 		door.position.x = 1.825
 	if page=="pause":
-		var shade = rect(menu,-1920,-1080,5120,2880,Color("03080ed4"))
-		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var resume_hint = chapter.goal.text if story_mode else "Свободная комната"
-		label(menu,"Т Р Е Т И Й    С Т У К" if story_mode else "С В О Б О Д Н А Я    К О М Н А Т А",537,342,14,Color("f1b397"))
-		label(menu,resume_hint,537,386,18,ICE)
-		label(menu,"Силы    %d / 100      •      Телефон    %d %%" % [ceili(stride.stamina),ceili(charge)],537,440,16,SOFT)
+		preload("res://pause.gd").draw(self)
+		return
+	var wash = mount(menu,TextureRect.new())
+	wash.position = Vector2(-900,-600)
+	wash.size = Vector2(3080,1920)
+	wash.texture = GradientTexture2D.new()
+	wash.texture.gradient = Gradient.new()
+	wash.texture.gradient.colors = PackedColorArray([Color("03060aff"),Color("06090ff2"),Color("04081148"),Color("0b1016bd")])
+	wash.texture.gradient.offsets = PackedFloat32Array([0,.37,.58,1])
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label(menu,"V I T H E L      /      З И М А",96,64,14,SOFT)
 	rect(menu,96,104,38,2,RED)
-	var heading = "22:22" if page=="title" else ("ПАУЗА" if page=="pause" else "СЛОЖНОСТЬ")
+	var heading = "22:22" if page=="title" else "СЛОЖНОСТЬ"
 	var title = label(menu,heading,86,123,115 if page=="title" else 54,ICE)
 	title.add_theme_font_override("font",title_font)
 	title.add_theme_color_override("font_shadow_color",Color("7f1818a0"))
@@ -773,16 +825,10 @@ func render_page(next,which=0):
 		label(menu,"Кошмар   /   закрыто",108,473,17,SOFT)
 		btn(menu,"Назад",86,535,300,51,show_page.bind("title"))
 	else:
-		if page=="pause":
-			btn(menu,"Продолжить",86,316,370,51,show_page.bind("play")).grab_focus()
-		else:
-			btn(menu,"Сюжет  /  Третий стук",86,316,390,51,choose_story).grab_focus()
-			btn(menu,"Свободная комната",86,373,390,51,start.bind(1.0))
+		btn(menu,"Сюжет  /  Третий стук",86,316,390,51,choose_story).grab_focus()
+		btn(menu,"Исследовать школу",86,373,390,51,start.bind(1.0))
 		btn(menu,"Настройки",86,430,300,51,show_page.bind("options"))
 		btn(menu,"Микрофон",86,487,300,51,show_page.bind("options",2))
-		if page=="pause":
-			btn(menu,"Открыть телефон",86,373,390,51,resume_phone)
-
-		btn(menu,"Главное меню" if page=="pause" else "Выход",86,544,300,51,show_page.bind("title") if page=="pause" else show_page.bind("quit"))
+		btn(menu,"Выход",86,544,300,51,show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.6    /    I",1086,645,14,SOFT)
+	label(menu,"0.7    /    I",1086,645,14,SOFT)

@@ -86,6 +86,8 @@ func check():
 	g.show_page("title")
 	await create_timer(.6).timeout
 	g.ambient.stop()
+	g.sound.score.stop()
+	g.sound.reset()
 	assert(not g.mic.enabled)
 	await create_timer(.6).timeout
 	print("PASS")

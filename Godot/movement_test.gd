@@ -50,6 +50,8 @@ func check():
 	g.set_phone(false)
 	g.render_page("pause")
 	g.ambient.stop()
+	g.sound.score.stop()
+	g.sound.reset()
 	await create_timer(.7).timeout
 	print("MOTION AND PHONE PASS")
 	quit()

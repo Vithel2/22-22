@@ -18,12 +18,15 @@ var fresh := true
 var stopwatch := 0.0
 var counting := false
 var photos := []
+var strange := []
 var photo_index := 0
 var taking := false
 var notepad := ""
+var deck := 1
 var root_page := "home"
 
 const APPS = {
+	"max":["MAX","message-circle","505cff"],
 	"sms":["Сообщения","message-circle","1394f3"],
 	"mic":["Диктофон","mic","ec4750"],
 	"notes":["Заметки","notebook-pen","f29c21"],
@@ -135,7 +138,8 @@ func back():
 	if locked:
 		g.set_phone(false)
 		return
-	if g.phone_view=="home": g.set_phone(false)
+	if g.phone_view=="max" and g.messenger.selected>=0: g.messenger.open(-1)
+	elif g.phone_view=="home": g.set_phone(false)
 	elif g.phone_view in FOLDERS: g.phone_screen("home")
 	else: g.phone_screen(root_page)
 
@@ -156,7 +160,12 @@ func tile(id,x,y,captions=true):
 			icon(mini,item[1],2,2,13)
 	else:
 		panel(plate,3,2,40,19,"ffffff19",10)
-		if id=="timer":
+		if id=="max":
+			panel(plate,7,7,32,32,"ffffff",16)
+			panel(plate,8,26,9,12,"ffffff",3)
+			panel(plate,14,14,18,18,"4763ed",9)
+			if g.messenger.unread.max()>0: panel(plate,35,-3,13,13,"fa3b4b",7)
+		elif id=="timer":
 			panel(plate,6,6,34,34,"f5f5fa",17)
 			icon(plate,"clock",5,5,36).modulate = Color("222431")
 		elif id=="calendar":
@@ -189,6 +198,10 @@ func tile(id,x,y,captions=true):
 func launch(id):
 	g.click.play()
 	match id:
+		"max": g.messenger.open(-1)
+		"map":
+			deck = current_floor()
+			g.phone_screen("map")
 		"light": g.flashlight()
 		_: g.phone_screen(id)
 
@@ -206,7 +219,7 @@ func present(screen):
 		text(p,"−18°   ·   Снег",28,131,240,13)
 		tile("school",24,357)
 		tile("tools",91,357)
-		tile("mic",158,357)
+		tile("max",158,357)
 		tile("gallery",225,357)
 		panel(p,136,434,24,3,"ffffffa8",2)
 		panel(p,15,453,266,66,"b4bfd53a",24)
@@ -217,6 +230,9 @@ func present(screen):
 		panel(p,20,139,256,282,"151927e8",28)
 		text(p,FOLDERS[screen][0],20,155,256,22)
 		for i in 4: tile(FOLDERS[screen][1][i],71+int(i%2)*108,212+int(i/2)*95)
+		return
+	if screen=="max":
+		g.messenger.display()
 		return
 	panel(p,13,46,270,473,"101422fa",24)
 	var meta = APPS[screen]
@@ -248,11 +264,20 @@ func present(screen):
 			g.btn(p,"Звук и микрофон",32,340,232,45,g.show_page.bind("options",2),1)
 			g.btn(p,"Заблокировать",32,404,232,45,toggle_lock,1)
 		"camera":
-			text(p,"Фото класса",18,139,260,20)
-			text(p,"Снимок с текущей точки.\nРазвернись до открытия\nтелефона.",18,186,260,15)
-			g.btn(p,"Сделать снимок",34,307,228,50,take_photo,2)
-			g.btn(p,"Открыть галерею",34,375,228,43,g.phone_screen.bind("gallery"),1)
-			text(p,"В памяти до 8 снимков",18,461,260,13,g.SOFT)
+			var preview = g.mount(p,TextureRect.new())
+			preview.position = Vector2(20,156)
+			preview.size = Vector2(256,144)
+			preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			preview.texture = g.cctv.feed.get_texture()
+			for i in [1,2]:
+				panel(p,20+i*85,156,1,144,"ffffff43",0)
+				panel(p,20,156+i*48,256,1,"ffffff43",0)
+			text(p,"ФОТО     •     1×",20,316,256,14,Color("ffde88"))
+			panel(p,113,362,70,70,"ffffff",35)
+			panel(p,116,365,64,64,"121622",32)
+			panel(p,120,369,56,56,"ffffff",28)
+			hit(p,110,358,76,79,take_photo)
+			g.btn(p,"Галерея    %d / 8"%photos.size(),50,450,196,42,g.phone_screen.bind("gallery"),1)
 		"gallery": gallery()
 		"calc": calculator()
 		"timer":
@@ -267,18 +292,26 @@ func present(screen):
 				counting = false
 				g.phone_screen("timer")
 			,1)
-		"map":
-			panel(p,39,164,218,218,"2e4757",5)
-			for x in [39,119,199]: panel(p,x,271,58,5,"b7ceda",1)
-			text(p,"Доска",40,176,216,14)
-			text(p,"Лаз                Дверь",34,243,228,14)
-			text(p,"Выход",40,347,216,14)
-			var pos = g.player.position
-			panel(p,142+pos.x*21,267+pos.z*21,12,12,"ff8354",6)
-			text(p,"Оранжевая точка — ты",15,421,266,15)
+		"map": draw_map()
 		"tasks":
-			wrap_text(g.chapter.goal.text if g.story_mode else "Свободная комната.\n\nПопробуй пройти через лаз, включить фонарь и сделать фото.")
-		"calendar": wrap_text("Пятница, 22 декабря\n\n08:30     Первый урок\n14:10     Последний звонок\n18:00     Дежурство папы\n22:00     Ждать у входа")
+			wrap_text(g.chapter.goal.text if g.story_mode and g.chapter.goal.text else "Ночная смена")
+			var done = [g.campus.powered,g.cctv.seen,g.messenger.evidence]
+			for i in 3:
+				var y = 236+i*60
+				panel(p,30,y,236,50,"173a36" if done[i] else "202737",12)
+				panel(p,43,y+19,12,12,"79edc3" if done[i] else "85899e",6)
+				g.label(p,["Питание в подвале","Силуэт на камере 1","Фото другу в MAX"][i],67,y+14,15)
+			g.btn(p,"План школы",32,437,232,47,launch.bind("map"),1)
+		"calendar":
+			panel(p,30,140,65,72,"ea5359",16)
+			text(p,"22",30,151,65,31)
+			g.label(p,"Декабрь",110,150,19)
+			g.label(p,"Пятница",110,179,15,g.SOFT)
+			for i in 4:
+				var y = 242+58*i
+				g.label(p,["08:30","14:10","18:00","22:00"][i],30,y,14,g.SOFT)
+				panel(p,84,y,3,34,"ff8b81" if i==3 else "4285cc",1)
+				g.label(p,["Первый урок","Конец занятий","Папина смена","Ждать у входа"][i],100,y,15)
 		"notes":
 			var edit = g.mount(p,TextEdit.new())
 			edit.position = Vector2(29,144)
@@ -289,6 +322,38 @@ func present(screen):
 			edit.placeholder_text = "Запиши, что заметил…"
 			edit.text_changed.connect(func(): notepad = edit.text)
 			text(p,"До выхода из игры",18,463,260,13,g.SOFT)
+
+func current_floor():
+	return clampi(1+roundi(g.player.position.y/3.4),0,2)
+
+func draw_map():
+	for i in 3:
+		var b = g.btn(p,["Подвал","1 этаж","2 этаж"][i],24+i*84,134,78,37,func():
+			deck=i
+			g.phone_screen("map")
+		,2 if deck==i else 1)
+		b.add_theme_font_size_override("font_size",13)
+	panel(p,24,193,248,163,"192333",12)
+	var pos = g.player.position
+	if deck>0:
+		panel(p,100,272,164,42,"33465f",2)
+		if deck==1: panel(p,32,231,68,83,"475f77",3)
+		for i in 3:
+			var x = [101,142,190][i]
+			var w = [39,46,73][i]
+			panel(p,x,199,w,70,"346a73",4)
+			panel(p,x+w/2-4,266,9,7,"33465f",0)
+			text(p,str(i+1),x,223,w,16)
+		text(p,"Коридор",149,283,105,12)
+	else:
+		panel(p,100,248,76,66,"33465f",3)
+		panel(p,105,252,17,10,"ffa760",2)
+	panel(p,100,316,76,19,"684d44",2)
+	text(p,"Лестница",100,317,76,11)
+	if current_floor()==deck:
+		panel(p,63+pos.x*6.8,268+pos.z*8.3,10,10,"ff793c",5)
+	g.label(p,["Резерв у стены подвала","1    Санузел\n2    Столовая\n3    Спортзал","1    Учительская\n2    Библиотека\n3    Кабинет Еленки"][deck],35,372,15)
+	text(p,"Оранжевая точка — ты" if current_floor()==deck else "Ты на другом этаже",16,475,264,14,Color("ffac7e"))
 
 func wrap_text(s):
 	var l = g.label(p,s,34,156,16)
@@ -303,6 +368,8 @@ func tick(dt):
 	cell.modulate = Color("ff554e") if g.charge<=15 else Color.WHITE
 	if locked: return
 	if g.phone_view=="home": g.clock.visible = true
+	if g.phone_view=="camera" and not g.handset.taking:
+		g.cctv.preview(dt)
 	if g.phone_view=="timer":
 		clock_reading.text = g.clock.text
 		counter.text = "%02d:%02d.%d" % [int(stopwatch/60),int(stopwatch)%60,int(stopwatch*10)%10]
@@ -312,15 +379,19 @@ func tick(dt):
 func take_photo():
 	if taking: return
 	taking = true
-	g.ui.hide()
+	g.cctv.wait = 0
+	g.cctv.preview(0)
+	var special = g.cctv.in_frame
 	await RenderingServer.frame_post_draw
-	var shot = g.get_viewport().get_texture().get_image()
-	g.ui.show()
 	taking = false
-	if not shot or not g.phone_open or g.page!="play": return
-	shot.resize(800,roundi(800.0*shot.get_height()/shot.get_width()))
-	if photos.size()>=8: photos.pop_front()
+	if not g.phone_open or g.page!="play" or g.phone_view!="camera": return
+	var shot = g.cctv.feed.get_texture().get_image()
+	if not shot: return
+	if photos.size()>=8:
+		var old = photos.pop_front()
+		strange.erase(old)
 	photos.append(ImageTexture.create_from_image(shot))
+	if special: strange.append(photos.back())
 	photo_index = photos.size()-1
 	g.phone_screen("gallery")
 
@@ -341,7 +412,9 @@ func gallery():
 			photo_index = posmod(photo_index+2*i-1,photos.size())
 			g.phone_screen("gallery")
 		,1)
-	g.btn(p,"Удалить снимок",30,441,235,40,func():
+	g.btn(p,"В MAX",30,441,114,40,g.messenger.open.bind(-1),1)
+	g.btn(p,"Удалить",151,441,114,40,func():
+		strange.erase(photos[photo_index])
 		photos.remove_at(photo_index)
 		photo_index = maxi(0,photo_index-1)
 		g.phone_screen("gallery")

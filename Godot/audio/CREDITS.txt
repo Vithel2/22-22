@@ -1,0 +1,17 @@
+Heartbeat, single sound — qubodup, CC0
+https://opengameart.org/content/heartbeat-single-sound
+Shortened, low-pass filtered and converted to mono WAV.
+
+Ambient Horror Track 01 — Cleyton Kauffman, CC0
+https://opengameart.org/content/ambient-horror-track-01
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Footsteps on different surfaces — congusbongus, CC BY 3.0
+https://opengameart.org/content/footsteps-on-different-surfaces
+Wood and tile variants 0 through 4, playback pitch and gain varied in game.
+Derived from footstep-wood.wav and footstep-concrete.wav by swuing
+https://freesound.org/people/swuing/sounds/38876/
+https://freesound.org/people/swuing/sounds/38873/
+and Squeaky footstep.wav by ceberation
+https://freesound.org/people/ceberation/sounds/235524/
+https://creativecommons.org/licenses/by/3.0/

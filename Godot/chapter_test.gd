@@ -66,6 +66,8 @@ func run():
 		g.render_page("title")
 		assert(not g.story_mode and c.stage==c.Part.OFF and c.board.collision_layer==0)
 	g.ambient.stop()
+	g.sound.score.stop()
+	g.sound.reset()
 	await create_timer(.55).timeout
 	print("STORY PASS")
 	quit()
