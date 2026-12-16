@@ -785,4 +785,4 @@ func render_page(next,which=0):
 
 		btn(menu,"Главное меню" if page=="pause" else "Выход",86,544,300,51,show_page.bind("title") if page=="pause" else show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.5    /    I",1086,645,14,SOFT)
+	label(menu,"0.6    /    I",1086,645,14,SOFT)

@@ -6,6 +6,7 @@ var background
 var brightness := 100
 var shade
 var locked := false
+var cell
 var status_time
 var torch_icon
 var clock_reading
@@ -107,7 +108,10 @@ func setup(game):
 	panel(shell,146,17,5,5,"1a2232",3)
 	status_time = text(shell,"22:00",22,14,43,12)
 	icon(shell,"signal",194,16,13)
-	icon(shell,"battery",250,14,19)
+	panel(shell,248,18,20,11,"ffffff",3)
+	panel(shell,268,21,2,5,"ffffff",1)
+	panel(shell,249,19,18,9,"15191d",2)
+	cell = panel(shell,250,20,16,7,"ffffff",1)
 	g.battery = text(shell,"100%",210,15,38,11)
 	g.clock = text(shell,"22:00",19,48,258,51)
 	g.clock.add_theme_constant_override("shadow_offset_y",2)
@@ -139,13 +143,39 @@ func tile(id,x,y,captions=true):
 	var folder = id in FOLDERS
 	var meta = FOLDERS[id] if folder else APPS[id]
 	var plate = panel(p,x,y,46,46,"e7ecffa8" if folder else meta[2],13)
+	var style = plate.get_theme_stylebox("panel")
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0,2)
+	style.shadow_color = Color("00000062")
+	style.set_border_width_all(1)
+	style.border_color = Color("ffffff55")
 	if folder:
 		for i in 4:
 			var item = APPS[meta[1][i]]
 			var mini = panel(plate,5+(i%2)*19,5+int(i/2)*19,17,17,item[2],5)
 			icon(mini,item[1],2,2,13)
 	else:
-		icon(plate,meta[1],10,10,26)
+		panel(plate,3,2,40,19,"ffffff19",10)
+		if id=="timer":
+			panel(plate,6,6,34,34,"f5f5fa",17)
+			icon(plate,"clock",5,5,36).modulate = Color("222431")
+		elif id=="calendar":
+			panel(plate,4,12,38,30,"ffffff",7)
+			text(plate,"22",4,13,38,21,Color("21212b"))
+		elif id=="camera":
+			panel(plate,5,5,36,36,"15161e",18)
+			panel(plate,9,9,28,28,"384368",14)
+			panel(plate,12,12,22,22,"0b1021",11)
+			panel(plate,16,15,7,7,"819edf",4)
+			panel(plate,35,5,6,6,"ffeaad",3)
+		elif id=="gallery":
+			for i in 8:
+				var a = TAU*i/8
+				var petal = panel(plate,18+sin(a)*10,13-cos(a)*10,10,20,Color.from_hsv(i/8.0,.72,1,.94),5)
+				petal.pivot_offset = Vector2(5,10)
+				petal.rotation = a
+			panel(plate,18,18,10,10,"ffffff",5)
+		else: icon(plate,meta[1],10,10,26)
 		if id=="light": torch_icon = plate
 		if id=="sms" and g.story_mode and g.chapter.stage in [1,5,7]:
 			var count = panel(plate,33,-4,17,17,"f3354b",9)
@@ -202,7 +232,7 @@ func present(screen):
 				g.label(p,"Я в магазине. Скоро буду.\n\nЕсли услышишь звонок,\nне открывай дверь.\n\n21:48",33,213,16)
 		"mic": g.mic_controls(p,34,161,228,true)
 		"settings":
-			text(p,"HONOR",14,146,267,26)
+			text(p,"HONOR 60",14,146,267,23)
 			text(p,"Телефон Тимофея   /   Android",14,188,267,14,g.SOFT)
 			g.label(p,"Яркость экрана",34,246,16)
 			var slider = g.mount(p,HSlider.new())
@@ -269,6 +299,8 @@ func tick(dt):
 	if counting: stopwatch += dt
 	if not g.phone_open: return
 	status_time.text = g.clock.text
+	cell.size.x = 16*clampf(g.charge/100,0,1)
+	cell.modulate = Color("ff554e") if g.charge<=15 else Color.WHITE
 	if locked: return
 	if g.phone_view=="home": g.clock.visible = true
 	if g.phone_view=="timer":

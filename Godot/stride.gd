@@ -12,8 +12,6 @@ var until_blink := 3.0
 var blink_time := 0.0
 var lid := 0.0
 var foot := AudioStreamPlayer.new()
-var bars = []
-var values = []
 var focus_bar
 var focus_text
 var mic_level
@@ -25,14 +23,9 @@ func setup(game,bottom,center):
 	g = game
 	add_child(foot)
 	foot.stream = preload("res://floor.wav")
-	panel = g.handset.panel(bottom,27,-111,244,87,"07101bcb",16)
-	for i in 2:
-		var y = 15+32*i
-		var ink = Color("ff7774") if not i else Color("83e2ca")
-		g.handset.icon(panel,"heart" if not i else "wind",15,y,21).modulate = ink
-		g.handset.panel(panel,46,y+8,134,5,"ffffff29",2)
-		bars.append(g.handset.panel(panel,46,y+8,134,5,ink,2))
-		values.append(g.handset.text(panel,"100",187,y+1,43,14))
+	panel = g.mount(bottom,preload("res://vitals.gd").new())
+	panel.position = Vector2(31,-110)
+	panel.face = g.font
 	mic_level = g.handset.panel(g.hud,38,49,1,3,"ffc78a",1)
 	focus_bar = g.handset.panel(center,-47,19,94,3,"f9e2bf",1)
 	focus_text = g.handset.text(center,"", -48,-43,96,13)
@@ -105,9 +98,7 @@ func view(dt):
 		blink_time += dt
 		lid = smoothstep(0,.065,blink_time)*(1-smoothstep(.072,.175,blink_time))
 		if blink_time>=.175: reset_blink()
-	bars[1].size.x = 134*stamina*.01
-	bars[1].modulate = Color("ff9550") if tired else Color.WHITE
-	values[1].text = str(ceili(stamina))
+	panel.update(dt,stamina,pace,g.story_mode and g.chapter.stage>=2)
 	stance_icon.text = "Восстановление" if tired else ("В приседе" if g.low else ("Бег" if sprint and pace>3.9 else ""))
 	focus_bar.visible = sight.strength>.03 and not g.phone_open
 	focus_bar.size.x = 94*clampf(sight.strength,0,1)
