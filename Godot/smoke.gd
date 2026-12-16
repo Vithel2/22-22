@@ -38,6 +38,10 @@ func check():
 	assert(abs(rad_to_deg(g.player.rotation.y)+6.5)<0.01)
 	var mouse = InputEventMouseButton.new()
 	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	g._input(mouse)
+	assert(not g.sight.held)
+	mouse.button_index = MOUSE_BUTTON_RIGHT
 	for hz in [30,60,144,240]:
 		mouse.pressed = true
 		g._input(mouse)

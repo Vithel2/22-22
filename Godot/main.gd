@@ -1,5 +1,8 @@
 extends Node3D
 
+var chapter = preload("res://chapter.gd").new()
+var story_mode := false
+var diagnostics: Label
 var player := CharacterBody3D.new()
 var hitbox := CollisionShape3D.new()
 var shape := CapsuleShape3D.new()
@@ -46,7 +49,7 @@ var signal_cooldown := 0.0
 var tone := AudioStreamPlayer.new()
 var title_font := FontVariation.new()
 var font := FontVariation.new()
-var default_font = preload("res://Manrope.ttf")
+var default_font = preload("res://GolosText.ttf")
 var stance := 0.0
 var sight = preload("res://sight.gd").new()
 var vignette := ColorRect.new()
@@ -102,6 +105,7 @@ func school():
 	var world = mount(self,WorldEnvironment.new())
 	var env = Environment.new()
 	world.environment = env
+	chapter.env = env
 	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("a8bed1")
@@ -124,8 +128,9 @@ func school():
 	door = box(1.825,1.15,0,0.95,2.3,0.12,"994738")
 	switch = box(0.9,1.4,0.14,0.22,0.29,0.14,"ffe4b7",true,true)
 	for z in [-2.5,2.5]:
-		box(0,3.15,z,3,0.04,0.25,"fef6e9",false,true)
+		chapter.fixtures.append(box(0,3.15,z,3,0.04,0.25,"fef6e9",false,true))
 		var l = light(0,z,"ffcaa1" if z<0 else "bfe3ff")
+		chapter.power.append(l)
 		if z<0: room_light = l
 	for x in [-1.825,1.825]:
 		var marker = mount(self,Label3D.new())
@@ -135,13 +140,14 @@ func school():
 		marker.outline_size = 0
 		marker.font = font
 		marker.double_sided = false
+		chapter.normal_markers.append(marker)
 
 func _ready():
 	Input.use_accumulated_input = false
 	font.base_font = default_font
-	font.variation_opentype = { 0x77676874: 580 }
-	title_font.base_font = preload("res://Oswald.ttf")
-	title_font.variation_opentype = { 0x77676874: 610 }
+	font.variation_opentype = { 0x77676874: 520 }
+	title_font.base_font = preload("res://Unbounded.ttf")
+	title_font.variation_opentype = { 0x77676874: 690 }
 	mount(self,mic)
 	mount(self,tone)
 	var stream = AudioStreamWAV.new()
@@ -183,6 +189,9 @@ func _ready():
 	mount(self,click)
 	click.stream = preload("res://tap.wav")
 	build_ui()
+	mount(self,chapter)
+	chapter.setup(self)
+	mic.scan()
 	apply()
 	render_page("title")
 	veil.color.a = 1
@@ -195,7 +204,7 @@ func _notification(what):
 		if page=="play": show_page("pause")
 
 func _input(e):
-	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT:
 		if not e.pressed: sight.held = false
 		elif page=="play" and not phone_open and not switching:
 			sight.held = true
@@ -208,7 +217,7 @@ func _input(e):
 			elif page=="play": show_page("pause")
 			elif page=="pause": show_page("play")
 			elif page=="options": show_page(previous)
-			elif page=="level": show_page("title")
+			elif page in ["level","ending"]: show_page("title")
 			get_viewport().set_input_as_handled()
 			return
 		if page!="play": return
@@ -234,6 +243,7 @@ func flashlight():
 func interact():
 	ray.force_raycast_update()
 	var obj = ray.get_collider()
+	if chapter.use(obj): return
 	if obj == switch: room_light.visible = not room_light.visible
 	if obj == door:
 		if opened and abs(player.position.x-1.825)<0.85 and abs(player.position.z)<0.45: return
@@ -272,12 +282,17 @@ func _physics_process(dt):
 	phase += pace*dt*3.6
 	camera.position.y = minf(eye,shape.height-0.07)+sin(phase)*0.0018*pace*opts[2]
 	elapsed += dt
+	chapter.tick(dt)
 	charge = maxf(0,charge-dt*drain*(0.06*float(phone_open)+0.14*float(torch.visible)))
+	if story_mode: charge = maxf(1.0,charge)
 	if charge<=0:
 		if phone_open: set_phone(false)
 		torch.hide()
 	var obj = ray.get_collider()
 	prompt.text = "" if phone_open else ("E    Дверь" if obj==door else ("E    Свет" if obj==switch else ""))
+	if story_mode and not phone_open:
+		if obj==chapter.entrance: prompt.text = "E    Дверь"
+		elif obj==chapter.board: prompt.text = "ПКМ    Присмотреться"
 	signal_cooldown = maxf(0,signal_cooldown-dt)
 	if mic.enabled and mic.hold>0 and signal_cooldown<=0 and not mic.playback.playing and not mic.recording:
 		signal_cooldown = 2.5
@@ -301,15 +316,17 @@ func _process(dt):
 		if tick<=0:
 			tick = 0.2
 			fps.text = "%d FPS" % Engine.get_frames_per_second()
-			var minutes = 1310+floori(elapsed/60)
+			var minutes = 1320+chapter.TIMES[chapter.stage] if story_mode else 1310+floori(elapsed/60)
 			clock.text = "%02d:%02d" % [floori(minutes/60.0)%24,minutes%60]
 			battery.text = "%d %%" % ceili(charge)
 	if is_instance_valid(meter) and meter.is_inside_tree():
 		meter.value = clampf(mic.peak+80,0,80)
-		readout.text = "Выключен" if not mic.enabled else ("Нет сигнала" if mic.peak < -79 else ("Слышно   " if mic.hold>0 else "Тихо   ") + str(roundi(mic.peak))+" дБ")
+		readout.text = mic.report()
+		if is_instance_valid(diagnostics) and diagnostics.is_inside_tree():
+			diagnostics.text = mic.diagnostic()
 		mic_btn.text = "Отключить микрофон" if mic.enabled else "Включить микрофон"
 		if is_instance_valid(record_btn) and record_btn.is_inside_tree():
-			record_btn.disabled = not mic.enabled
+			record_btn.disabled = not mic.enabled or not mic.found_signal
 			record_btn.text = ("Стоп     %02d / 30 с" % int(mic.duration)) if mic.recording else "Записать до 30 с"
 			play_btn.disabled = not mic.clip or mic.recording
 			play_btn.text = "Остановить" if mic.playback.playing else "Прослушать"
@@ -405,7 +422,7 @@ func build_ui():
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	label(bottom,"100  HP",38,-75,15)
 	rect(bottom,38,-44,132,3,ICE)
-	guide = label(bottom,"ЛКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",210,-63,16,ICE)
+	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",210,-63,16,ICE)
 	fps = label(hud,"",0,0,15,ICE)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.position = Vector2(hud.size.x-114,26)
@@ -541,6 +558,8 @@ func phone_screen(screen):
 		if screen=="mic":
 			label(p,"Диктофон",36,158,20)
 			mic_controls(p,34,200,228,true)
+		elif screen=="sms" and story_mode:
+			chapter.sms(p)
 		else:
 			label(p,"Папа" if screen=="sms" else "Заметки",36,168,22)
 			var body = "Я в магазине. Скоро буду.\n\nЕсли услышишь звонок,\nне открывай дверь.\n\n21:48" if screen=="sms" else "Проверить шум\n\nВключи микрофон\nв диктофоне. Если\nслишком громко,\nуслышишь отклик."
@@ -564,7 +583,7 @@ func mic_controls(parent,x,y,w,small):
 			if mic.playback.playing: mic.playback.stop()
 			elif mic.clip: mic.playback.play()
 		,1)
-		label(parent,"В памяти до выхода из игры",x,y+193,13,SOFT)
+		label(parent,"Запись хранится до выхода",x,y+193,13,SOFT)
 
 func apply():
 	camera.fov = opts[0]
@@ -575,6 +594,7 @@ func apply():
 	click.volume_db = linear_to_db(opts[11]*.005)
 	tone.volume_db = linear_to_db(opts[11]/100.0)
 	mic.playback.volume_db = tone.volume_db
+	chapter.voice.volume_db = linear_to_db(opts[11]*.008)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if opts[6] else DisplayServer.VSYNC_DISABLED)
 	var fullscreen = DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
 	if fullscreen != bool(opts[14]):
@@ -655,29 +675,40 @@ func options(which):
 	elif tab==3:
 		row(15,"Приближение",195)
 		row(16,"Движение взгляда",264)
-		label(menu,"Удерживай левую кнопку мыши, чтобы присмотреться.\nОтпусти, чтобы вернуть обычный обзор.\n\nПри 0 % камера приближает без покачивания.",416,369,18,SOFT)
+		label(menu,"Удерживай правую кнопку мыши, чтобы присмотреться.\nОтпусти, чтобы вернуть обычный обзор.\n\nПри 0 % камера приближает без покачивания.",416,369,18,SOFT)
 	else:
 		var device = mount(menu,OptionButton.new())
 		device.position = Vector2(416,184)
-		device.size = Vector2(732,42)
+		device.size = Vector2(555,42)
+		device.clip_text = true
 		device.add_theme_font_override("font",font)
-		for d in AudioServer.get_input_device_list():
-			device.add_item("Системный микрофон" if d=="Default" else d)
-			if d==AudioServer.input_device: device.select(device.item_count-1)
-		device.item_selected.connect(func(index):
-			var was = mic.enabled
-			mic.enable(false)
-			AudioServer.input_device = AudioServer.get_input_device_list()[index]
-			if was: mic.enable(true)
-		)
+		refresh_devices(device)
+		device.item_selected.connect(mic.select_input)
+		btn(menu,"Обновить",989,184,159,42,refresh_devices.bind(device),1)
 		mic_controls(menu,416,251,732,false)
 		row(10,"Порог шума",363)
 		row(11,"Громкость",419)
 		row(17,"Атмосфера меню",474)
-		label(menu,"При превышении порога игра подаст сигнал. Для записи открой\nтелефон по Tab и выбери «Диктофон». Звук остаётся на устройстве.\n\nМикрофон выключается при потере фокуса и выходе в главное меню.",416,542,16,SOFT)
+		diagnostics = label(menu,"",416,535,16,Color("ffc1a5"))
+		label(menu,"Проверь «Система → Звук → Ввод» и разрешение для классических приложений.\nПри потере фокуса микрофон выключается. После возврата включи его снова.",416,566,15,SOFT)
+		if OS.get_name()=="Windows":
+			btn(menu,"Открыть звук Windows",416,626,282,42,func(): OS.shell_open("ms-settings:sound"),1)
+			btn(menu,"Доступ к микрофону",712,626,282,42,func(): OS.shell_open("ms-settings:privacy-microphone"),1)
+
+func refresh_devices(device):
+	mic.scan()
+	device.clear()
+	for d in mic.inputs:
+		device.add_item("По умолчанию (системный вход)" if d=="Default" else d)
+		if d==mic.chosen: device.select(device.item_count-1)
+
+func choose_story():
+	story_mode = true
+	show_page("level")
 
 func start(rate):
 	drain = rate
+	chapter.reset(story_mode)
 	camera.rotation = Vector3.ZERO
 	show_page("play")
 
@@ -713,6 +744,7 @@ func render_page(next,which=0):
 	sight.reset(camera,opts[0])
 	vignette.hide()
 	page = next
+	chapter.voice.stream_paused = page!="play"
 	hud.visible = page=="play"
 	menu.visible = not hud.visible
 	night.visible = menu.visible
@@ -722,10 +754,15 @@ func render_page(next,which=0):
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if hud.visible else Input.MOUSE_MODE_VISIBLE
 	clear(menu)
 	if hud.visible: return
+	if page=="ending":
+		chapter.epilogue()
+		return
 	if page=="options":
 		options(which)
 		return
 	if page=="title":
+		story_mode = false
+		chapter.reset(false)
 		mic.enable(false)
 		player.position = Vector3(0,0.01,3.65)
 		player.rotation = Vector3.ZERO
@@ -744,7 +781,7 @@ func render_page(next,which=0):
 	label(menu,"V I T H E L      /      З И М А",96,64,14,SOFT)
 	rect(menu,96,104,38,2,RED)
 	var heading = "22:22" if page=="title" else ("ПАУЗА" if page=="pause" else "СЛОЖНОСТЬ")
-	var title = label(menu,heading,86,97,145 if page=="title" else 76,ICE)
+	var title = label(menu,heading,86,123,115 if page=="title" else 54,ICE)
 	title.add_theme_font_override("font",title_font)
 	title.add_theme_color_override("font_shadow_color",Color("7f1818a0"))
 	title.add_theme_constant_override("shadow_offset_x",3)
@@ -752,18 +789,22 @@ func render_page(next,which=0):
 	if page=="title":
 		title.modulate.a = 0.2
 		title.create_tween().tween_property(title,"modulate:a",1.0,.74)
-		label(menu,"П О С Л Е    З В О Н К А",98,291,13,Color("cfa497"))
+		label(menu,"П О С Л Е    З В О Н К А",98,278,13,Color("cfa497"))
 	if page=="level":
+		label(menu,"ГЛАВА I     /     ТРЕТИЙ СТУК",96,229,17,SOFT)
 		btn(menu,"Лёгкая",86,295,300,51,start.bind(0.7)).grab_focus()
 		btn(menu,"Обычная",86,350,300,51,start.bind(1.0))
 		btn(menu,"Сложная",86,405,300,51,start.bind(1.3))
 		label(menu,"Кошмар   /   закрыто",108,473,17,SOFT)
 		btn(menu,"Назад",86,535,300,51,show_page.bind("title"))
 	else:
-		var paused = page=="pause"
-		btn(menu,"Продолжить" if paused else "Играть",86,334,300,51,show_page.bind("play" if paused else "level")).grab_focus()
-		btn(menu,"Настройки",86,392,300,51,show_page.bind("options"))
-		btn(menu,"Микрофон",86,450,300,51,show_page.bind("options",2))
-		btn(menu,"Главное меню" if paused else "Выход",86,508,300,51,show_page.bind("title") if paused else show_page.bind("quit"))
+		if page=="pause":
+			btn(menu,"Продолжить",86,316,370,51,show_page.bind("play")).grab_focus()
+		else:
+			btn(menu,"Сюжет  /  Третий стук",86,316,390,51,choose_story).grab_focus()
+			btn(menu,"Свободная комната",86,373,390,51,start.bind(1.0))
+		btn(menu,"Настройки",86,430,300,51,show_page.bind("options"))
+		btn(menu,"Микрофон",86,487,300,51,show_page.bind("options",2))
+		btn(menu,"Главное меню" if page=="pause" else "Выход",86,544,300,51,show_page.bind("title") if page=="pause" else show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.3    /    ТЕСТ",1086,645,14,SOFT)
+	label(menu,"0.4    /    I",1086,645,14,SOFT)
