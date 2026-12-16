@@ -9,3 +9,5 @@ godot --headless --export-release Windows ../win/22-22.exe
 ```
 
 Сохрани EXE и PCK вместе. При распространении приложи README.txt и файлы [LICENSE.txt](https://github.com/godotengine/godot/blob/4.7.2-stable/LICENSE.txt) и [COPYRIGHT.txt](https://github.com/godotengine/godot/blob/4.7.2-stable/COPYRIGHT.txt) из репозитория движка.
+
+Для 0.2 приложи также Manrope-OFL.txt и Oswald-OFL.txt. Проверка после импорта выполняется из каталога Godot командой `godot --headless -s smoke.gd`. В тесте вместо микрофона используется синтетический сигнал. Ожидается строка PASS.

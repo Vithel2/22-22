@@ -12,3 +12,8 @@ window/vsync/vsync_mode=0
 [rendering]
 renderer/rendering_method="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.01,0.025,0.04,1)
+[audio]
+driver/enable_input=true
+driver/output_latency=20
+[physics]
+common/physics_ticks_per_second=120

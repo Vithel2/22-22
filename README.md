@@ -1,5 +1,5 @@
 # 22:22 · Vithel
-[Скачать сборку для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
+[Скачать 0.2 для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-v0.2-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
 
 ## Версия Unreal Engine
 Исходный проект для Unreal Engine 5.5, Windows x64. Технический этап без авторских моделей. Сборка в движке пока не проведена.
