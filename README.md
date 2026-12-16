@@ -1,6 +1,7 @@
 # 22:22 · Vithel
-[Скачать 0.4 для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-v0.4-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
-Версия Godot 0.4 включает главу «Третий стук» с двумя финалами и свободную комнату. Удерживай ПКМ, чтобы присмотреться. [Управление и настройка микрофона](Godot/README.txt)
+[Скачать 0.5 для Windows x64](https://raw.githubusercontent.com/Vithel2/22-22/windows-x64/22-22-v0.5-Windows-x64.zip) · [Исходники Godot](Godot/) · [Как собрать](Godot/BUILD.md)
+Версия Godot 0.5 включает главу «Третий стук» с двумя финалами и свободную комнату. Удерживай ПКМ, чтобы присмотреться. [Управление и настройка микрофона](Godot/README.txt)
+![Телефон и шкалы в версии 0.5](preview/phone.png)
 
 ## Версия Unreal Engine
 Исходный проект для Unreal Engine 5.5, Windows x64. Технический этап без авторских моделей. Сборка в движке пока не проведена.

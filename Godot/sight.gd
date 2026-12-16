@@ -40,7 +40,7 @@ func update(camera,dt,base,zoom,sway,speed):
 		strength = 0
 		velocity = 0
 	motion = lerpf(motion,minf(speed/4.0,1.0),1.0-exp(-dt*6.0))
-	var weight = strength*sway*(1.0+motion*.62)
+	var weight = strength*sway*(1.55+motion*.72)
 	var breath = sin(time*1.64+.33*sin(time*.63))
 	var n = noise.get_noise_1d(time*1.47)
 	var micro = noise.get_noise_1d(57.0+time*4.7)

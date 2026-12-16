@@ -14,7 +14,8 @@ var switch: StaticBody3D
 var room_light: OmniLight3D
 var opened := false
 var low := false
-var phase := 0.0
+var handset = preload("res://handset.gd").new()
+var stride = preload("res://stride.gd").new()
 var eye := 1.64
 var charge := 100.0
 var elapsed := 0.0
@@ -29,13 +30,12 @@ var clock: Label
 var battery: Label
 var prompt: Label
 var fps: Label
-var opts := [100,65,0,100,0,1,0,100,0,0,34,100,1,0,0,185,70,55]
+var opts := [100,65,1,100,0,1,0,100,0,0,34,100,1,0,0,185,80,55,85,1,1]
 var caps := [0,30,60,90,120,144,165,240]
 var tick := 0.0
 var mic = preload("res://microphone.gd").new()
 var phone_view := ""
 var phone_area := Control.new()
-var status: Label
 var guide: Label
 var meter: ProgressBar
 var readout: Label
@@ -66,8 +66,8 @@ var night := ColorRect.new()
 const ICE = Color("f5eae1")
 const SOFT = Color("b0abb0")
 const RED = Color("ff5247")
-const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0,120,0,0]
-const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1,260,100,100]
+const MINIMUM = [75,5,0,50,0,0,0,25,0,0,10,0,0,0,0,120,0,0,0,0,0]
+const MAXIMUM = [120,200,1,100,7,1,1,175,1,1,70,100,1,1,1,260,100,100,150,1,1]
 
 func mount(parent, child):
 	parent.add_child(child)
@@ -188,6 +188,8 @@ func _ready():
 	ambient.play()
 	mount(self,click)
 	click.stream = preload("res://tap.wav")
+	mount(self,handset)
+	mount(self,stride)
 	build_ui()
 	mount(self,chapter)
 	chapter.setup(self)
@@ -201,6 +203,7 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		mic.enable(false)
 		sight.held = false
+		stride.reset_blink()
 		if page=="play": show_page("pause")
 
 func _input(e):
@@ -213,7 +216,7 @@ func _input(e):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
-			if phone_open: set_phone(false)
+			if phone_open: handset.back()
 			elif page=="play": show_page("pause")
 			elif page=="pause": show_page("play")
 			elif page=="options": show_page(previous)
@@ -221,6 +224,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 		if page!="play": return
+		if phone_open and phone_view=="notes" and e.physical_keycode!=KEY_TAB: return
 		match e.physical_keycode:
 			KEY_TAB:
 				set_phone(not phone_open)
@@ -237,7 +241,6 @@ func _input(e):
 		camera.rotation.x = clampf(camera.rotation.x-delta.y*(opts[7]*0.01)*(-1 if opts[8] else 1),-1.54,1.54)
 
 func flashlight():
-	if phone_open and phone_view=="home" and is_instance_valid(status): status.text = "Фонарь выключен" if torch.visible else "Фонарь включён"
 	if charge>0: torch.visible = not torch.visible
 
 func interact():
@@ -272,15 +275,16 @@ func _physics_process(dt):
 	crouch(toggle_crouch if opts[9] else Input.is_key_pressed(KEY_CTRL),dt)
 	var dir = Vector3(key(KEY_D)-key(KEY_A),0,key(KEY_S)-key(KEY_W)).normalized()
 	if phone_open: dir = Vector3.ZERO
-	var speed = lerpf(5.7 if Input.is_key_pressed(KEY_SHIFT) else 3.55,1.6,smoothstep(0.0,1.0,stance))
+	var speed = stride.run_speed(dir,Input.is_key_pressed(KEY_SHIFT))
 	var target = player.basis * dir * speed
-	var accel = 35 if opts[13] else (105 if dir!=Vector3.ZERO else 170)
+	var reversing = player.velocity.dot(target)<0.0
+	var accel = (32 if opts[13] else 82) if dir!=Vector3.ZERO else (44 if opts[13] else 116)
+	if reversing: accel *= 1.23
 	var v = Vector3(player.velocity.x,0,player.velocity.z).move_toward(target,accel*dt)
 	player.velocity = Vector3(v.x,player.velocity.y-18*dt,v.z)
 	player.move_and_slide()
-	var pace = player.get_real_velocity().length()
-	phase += pace*dt*3.6
-	camera.position.y = minf(eye,shape.height-0.07)+sin(phase)*0.0018*pace*opts[2]
+	stride.walk(dt,player.basis.inverse()*player.get_real_velocity())
+	camera.position.y = minf(eye,shape.height-.07)
 	elapsed += dt
 	chapter.tick(dt)
 	charge = maxf(0,charge-dt*drain*(0.06*float(phone_open)+0.14*float(torch.visible)))
@@ -307,7 +311,10 @@ func _process(dt):
 		night.material.set_shader_parameter("drift",drift)
 	if page=="play":
 		sight.update(camera,dt,opts[0],opts[15]*.01,opts[16]*.01,player.get_real_velocity().length())
-		vignette.visible = sight.strength>0
+		stride.view(dt)
+		handset.tick(dt)
+		vignette.visible = sight.strength>0 or stride.lid>0
+		vignette.material.set_shader_parameter("blink",stride.lid)
 		if vignette.visible: vignette.material.set_shader_parameter("amount",sight.strength)
 		mic_dot.text = "●   СЛИШНО" if mic.hold>0 else ("●   Микрофон" if mic.enabled else "M    Микрофон выкл.")
 		mic_dot.modulate = RED if mic.hold>0 else ICE
@@ -420,9 +427,7 @@ func build_ui():
 	prompt = label(center,"",-44,28,17)
 	var bottom = mount(hud,Control.new())
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	label(bottom,"100  HP",38,-75,15)
-	rect(bottom,38,-44,132,3,ICE)
-	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",210,-63,16,ICE)
+	guide = label(bottom,"ПКМ   Присмотреться      /      TAB   Телефон      /      F   Фонарь      /      ESC   Пауза",300,-63,15,ICE)
 	fps = label(hud,"",0,0,15,ICE)
 	fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	fps.position = Vector2(hud.size.x-114,26)
@@ -431,35 +436,8 @@ func build_ui():
 	phone.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	phone.size = Vector2(296,576)
 	phone.position = Vector2(hud.size.x-354,hud.size.y/2-288)
-	var style = skin(Color("101522"),36)
-	style.set_border_width_all(6)
-	style.border_color = Color("06070c")
-	style.shadow_color = Color("00000080")
-	style.shadow_size = 19
-	phone.add_theme_stylebox_override("panel",style)
-	var wallpaper = GradientTexture2D.new()
-	wallpaper.gradient = Gradient.new()
-	wallpaper.gradient.colors = PackedColorArray([Color("27264c"),Color("4b4794"),Color("d06d68"),Color("332841"),Color("151624")])
-	wallpaper.gradient.offsets = PackedFloat32Array([0,0.4,0.57,0.75,1])
-	wallpaper.fill_from = Vector2(0.28,0.0)
-	wallpaper.fill_to = Vector2(0.72,1.0)
-	var bg = mount(phone,Panel.new())
-	bg.position = Vector2(7,7)
-	bg.size = Vector2(282,562)
-	bg.add_theme_stylebox_override("panel",skin(Color("101522"),29))
-	bg.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-	var wall = mount(bg,TextureRect.new())
-	wall.texture = wallpaper
-	wall.size = bg.size
-	label(phone,"Сеть  •  —",26,19,12)
-	battery = label(phone,"100 %",217,19,12)
-	rect(phone,130,19,36,6,Color("0b0b14"))
-	clock = label(phone,"21:50",0,55,58)
-	clock.size.x = 296
-	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mount(phone,phone_area)
-	btn(phone,"Свернуть     Tab",60,508,176,39,set_phone.bind(false),3)
-	rect(phone,113,555,70,3,ICE)
+	handset.setup(self)
+	stride.setup(self,bottom,center)
 	phone.hide()
 	mount(ui,night)
 	night.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -505,6 +483,7 @@ func build_ui():
 func set_phone(on):
 	if on and charge<=0: return
 	sight.held = false
+	stride.reset_blink()
 	phone_open = on
 	phone.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_ENABLED if on else Control.MOUSE_BEHAVIOR_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
@@ -540,31 +519,7 @@ func phone_screen(screen):
 	phone_view = screen
 	phone_area.modulate.a = 0
 	phone_area.create_tween().tween_property(phone_area,"modulate:a",1.0,.18)
-	var p = phone_area
-	if screen=="home":
-		label(p,"Пятница, 22 декабря",65,131,15)
-		btn(p,"Сообщения     •     Папа",22,192,252,54,phone_screen.bind("sms"),1)
-		btn(p,"Диктофон",22,277,120,61,phone_screen.bind("mic"),2)
-		btn(p,"Заметки",154,277,120,61,phone_screen.bind("notes"),1)
-		btn(p,"Фонарик",22,350,120,61,flashlight,1)
-		btn(p,"Настройки",154,350,120,61,show_page.bind("options",2),1)
-		status = label(p,"",25,437,14)
-		status.text = "Фонарь включён" if torch.visible else "Фонарь выключен"
-	else:
-		var card = mount(p,Panel.new())
-		card.position = Vector2(17,147)
-		card.size = Vector2(262,302)
-		card.add_theme_stylebox_override("panel",skin(Color("111421f7"),18))
-		if screen=="mic":
-			label(p,"Диктофон",36,158,20)
-			mic_controls(p,34,200,228,true)
-		elif screen=="sms" and story_mode:
-			chapter.sms(p)
-		else:
-			label(p,"Папа" if screen=="sms" else "Заметки",36,168,22)
-			var body = "Я в магазине. Скоро буду.\n\nЕсли услышишь звонок,\nне открывай дверь.\n\n21:48" if screen=="sms" else "Проверить шум\n\nВключи микрофон\nв диктофоне. Если\nслишком громко,\nуслышишь отклик."
-			label(p,body,36,221,16)
-		btn(p,"На главный экран",32,456,232,40,phone_screen.bind("home"),1)
+	handset.present(screen)
 
 func mic_controls(parent,x,y,w,small):
 	mic_btn = btn(parent,"Включить микрофон",x,y,w,38,func(): mic.enable(not mic.enabled),2)
@@ -611,7 +566,7 @@ func option_text(i):
 		0: return str(v)+"°"
 		1: return "%.3f°" % (v*.001)
 		15: return "%.2f×" % (v*.01)
-		3,7,11,16,17: return str(v)+" %"
+		3,7,11,16,17,18: return str(v)+" %"
 		4: return str(caps[v]) if v else "Без лимита"
 		9: return "Переключать" if v else "Удерживать"
 		10: return "−%d дБ" % v
@@ -671,11 +626,14 @@ func options(which):
 		row(6,"VSync",375)
 		row(5,"Показать FPS",439)
 		row(12,"Подсказки",503)
+		row(20,"Шкалы состояния",555)
 		label(menu,"Для меньшей задержки оставь VSync выключенным.",416,610,16,SOFT)
 	elif tab==3:
 		row(15,"Приближение",195)
 		row(16,"Движение взгляда",264)
-		label(menu,"Удерживай правую кнопку мыши, чтобы присмотреться.\nОтпусти, чтобы вернуть обычный обзор.\n\nПри 0 % камера приближает без покачивания.",416,369,18,SOFT)
+		row(18,"Инерция камеры",331)
+		row(19,"Моргание",398)
+		label(menu,"Удерживай правую кнопку мыши, чтобы присмотреться.\nОтпусти, чтобы вернуть обычный обзор.\n\nДля неподвижной камеры установи обе шкалы движения на 0 %.",416,481,17,SOFT)
 	else:
 		var device = mount(menu,OptionButton.new())
 		device.position = Vector2(416,184)
@@ -701,6 +659,12 @@ func refresh_devices(device):
 	for d in mic.inputs:
 		device.add_item("По умолчанию (системный вход)" if d=="Default" else d)
 		if d==mic.chosen: device.select(device.item_count-1)
+
+func resume_phone():
+	if charge<=0: return
+	show_page("play")
+	while switching: await get_tree().process_frame
+	if page=="play": set_phone(true)
 
 func choose_story():
 	story_mode = true
@@ -742,15 +706,17 @@ func render_page(next,which=0):
 	if phone_open: set_phone(false)
 	if next=="options": previous = "pause" if page=="play" else page
 	sight.reset(camera,opts[0])
+	stride.reset_blink()
 	vignette.hide()
 	page = next
 	chapter.voice.stream_paused = page!="play"
 	hud.visible = page=="play"
 	menu.visible = not hud.visible
-	night.visible = menu.visible
-	snow.emitting = menu.visible
-	camera.current = hud.visible
-	get_viewport().disable_3d = not hud.visible
+	var in_room = page=="play" or page=="pause"
+	night.visible = not in_room
+	snow.emitting = night.visible
+	camera.current = in_room
+	get_viewport().disable_3d = not in_room
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if hud.visible else Input.MOUSE_MODE_VISIBLE
 	clear(menu)
 	if hud.visible: return
@@ -761,6 +727,8 @@ func render_page(next,which=0):
 		options(which)
 		return
 	if page=="title":
+		stride.reset()
+		handset.locked = false
 		story_mode = false
 		chapter.reset(false)
 		mic.enable(false)
@@ -778,6 +746,13 @@ func render_page(next,which=0):
 		room_light.show()
 		opened = false
 		door.position.x = 1.825
+	if page=="pause":
+		var shade = rect(menu,-1920,-1080,5120,2880,Color("03080ed4"))
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var resume_hint = chapter.goal.text if story_mode else "Свободная комната"
+		label(menu,"Т Р Е Т И Й    С Т У К" if story_mode else "С В О Б О Д Н А Я    К О М Н А Т А",537,342,14,Color("f1b397"))
+		label(menu,resume_hint,537,386,18,ICE)
+		label(menu,"Силы    %d / 100      •      Телефон    %d %%" % [ceili(stride.stamina),ceili(charge)],537,440,16,SOFT)
 	label(menu,"V I T H E L      /      З И М А",96,64,14,SOFT)
 	rect(menu,96,104,38,2,RED)
 	var heading = "22:22" if page=="title" else ("ПАУЗА" if page=="pause" else "СЛОЖНОСТЬ")
@@ -805,6 +780,9 @@ func render_page(next,which=0):
 			btn(menu,"Свободная комната",86,373,390,51,start.bind(1.0))
 		btn(menu,"Настройки",86,430,300,51,show_page.bind("options"))
 		btn(menu,"Микрофон",86,487,300,51,show_page.bind("options",2))
+		if page=="pause":
+			btn(menu,"Открыть телефон",86,373,390,51,resume_phone)
+
 		btn(menu,"Главное меню" if page=="pause" else "Выход",86,544,300,51,show_page.bind("title") if page=="pause" else show_page.bind("quit"))
 	label(menu,"TAB     Телефон         /         M     Микрофон",96,644,15,SOFT)
-	label(menu,"0.4    /    I",1086,645,14,SOFT)
+	label(menu,"0.5    /    I",1086,645,14,SOFT)
